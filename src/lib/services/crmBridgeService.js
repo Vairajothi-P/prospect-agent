@@ -115,6 +115,11 @@ export class CrmBridgeService {
 
     if (existingIndex !== -1 && deduplicationStrategy === "skip_if_exists") {
       const existing = CRM_SIMULATED_DATABASE[existingIndex];
+      if (prospectId && prospect.crmStatus) {
+        prospect.crmStatus.isSynced = true;
+        prospect.crmStatus.syncedLeadId = existing.crmRecordId;
+        prospect.crmStatus.syncedAt = new Date().toISOString();
+      }
       syncResult = {
         success: true,
         action: "skipped_duplicate",
@@ -129,6 +134,12 @@ export class CrmBridgeService {
       existing.title = prospect.title;
       existing.phone = phone;
       existing.updatedAt = new Date().toISOString();
+
+      if (prospectId && prospect.crmStatus) {
+        prospect.crmStatus.isSynced = true;
+        prospect.crmStatus.syncedLeadId = existing.crmRecordId;
+        prospect.crmStatus.syncedAt = new Date().toISOString();
+      }
 
       syncResult = {
         success: true,

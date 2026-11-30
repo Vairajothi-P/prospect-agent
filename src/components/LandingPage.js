@@ -52,7 +52,7 @@ function SlackLogo({ className = "w-4 h-4" }) {
   );
 }
 
-export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMode = false }) {
+export default function LandingPage({ onLaunchProspectAI, onExploreHub, onOpenMarketingStage, isDarkMode = false }) {
   const [activeFeatureTab, setActiveFeatureTab] = useState("signals");
   const [interactiveAngle, setInteractiveAngle] = useState(0);
   const [activeWorkflowCard, setActiveWorkflowCard] = useState(0);
@@ -177,7 +177,16 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
             </nav>
 
             {/* Right: Actions */}
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={onOpenMarketingStage}
+                className="rounded-xl border border-slate-200 bg-white hover:bg-slate-50 hover:border-teal-300 px-4 py-2.5 text-sm font-bold text-slate-700 hover:text-[#097391] shadow-2xs transition-all cursor-pointer flex items-center gap-2 active:scale-95"
+                title="Open Marketing Stage Board"
+              >
+                <TrendingUp className="w-4 h-4 text-[#059669]" />
+                <span>Marketing Stage</span>
+              </button>
               <button
                 onClick={onLaunchProspectAI}
                 className="rounded-xl bg-[#097391] hover:bg-[#075f78] px-6 py-2.5 text-sm font-bold text-white shadow-lg shadow-[#097391]/25 hover:scale-105 transition-all cursor-pointer flex items-center gap-2 group active:scale-95"

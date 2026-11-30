@@ -49,6 +49,30 @@ import {
   ChevronDown
 } from "lucide-react";
 import LandingPage from "../components/LandingPage";
+import MarketingStageBoard, { pushProspectToMarketingNewLeads } from "../components/MarketingStageBoard";
+
+const SYNCED_IDS_STORAGE_KEY = "pibi_crm_synced_ids_v1";
+
+function getStoredSyncedIds() {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(SYNCED_IDS_STORAGE_KEY);
+    const parsed = JSON.parse(raw || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function addStoredSyncedId(id) {
+  if (typeof window === "undefined" || !id) return;
+  try {
+    const current = getStoredSyncedIds();
+    if (!current.includes(id)) {
+      localStorage.setItem(SYNCED_IDS_STORAGE_KEY, JSON.stringify([...current, id]));
+    }
+  } catch (_) {}
+}
 
 // Inline LinkedIn Icon SVG
 function LinkedInIcon(props) {
@@ -419,7 +443,13 @@ export default function ProspectingHubDashboard() {
       });
       const data = await res.json();
       if (data.success) {
-        setProspects(data.prospects || []);
+        const syncedSet = new Set(getStoredSyncedIds());
+        const merged = (data.prospects || []).map(p =>
+          syncedSet.has(p.id)
+            ? { ...p, crmStatus: { ...p.crmStatus, isSynced: true } }
+            : p
+        );
+        setProspects(merged);
       }
     } catch (err) {
       console.error("Failed to fetch prospects:", err);
@@ -683,6 +713,25 @@ export default function ProspectingHubDashboard() {
         })
       });
       const data = await res.json();
+      if (data.success) {
+        addStoredSyncedId(prospect.id);
+        pushProspectToMarketingNewLeads(prospect, prospects);
+        setProspects(prev =>
+          prev.map(p =>
+            p.id === prospect.id
+              ? {
+                  ...p,
+                  crmStatus: {
+                    ...p.crmStatus,
+                    isSynced: true,
+                    syncedLeadId: data.crmRecordId || p.crmStatus?.syncedLeadId,
+                    syncedAt: new Date().toISOString()
+                  }
+                }
+              : p
+          )
+        );
+      }
       setCrmPushFeedback({
         prospectName: prospect.fullName,
         result: data
@@ -711,6 +760,7 @@ export default function ProspectingHubDashboard() {
       <LandingPage
         onLaunchProspectAI={() => setCurrentView("company_onboarding")}
         onExploreHub={() => setCurrentView("prospect_hub")}
+        onOpenMarketingStage={() => setCurrentView("marketing_stage")}
         isDarkMode={isDarkMode}
       />
     );
@@ -737,13 +787,13 @@ export default function ProspectingHubDashboard() {
             </div>
           </div>
 
-          {/* Center: The 2 Main Steps (Company Profile & Prospect AI Hub) - Made Bigger & Centered */}
-          <div className="flex items-center justify-center flex-1 max-w-xl px-2">
-            <div className={`flex items-center p-1 rounded-xl border shadow-2xs w-full max-w-md ${isDarkMode ? "bg-slate-900 border-slate-800" : "bg-slate-100/90 border-slate-200/90"
+          {/* Center: The 3 Main Steps (Company Profile, Prospect AI Hub & Marketing Stage) */}
+          <div className="flex items-center justify-center flex-1 max-w-2xl px-2">
+            <div className={`flex items-center p-1 rounded-xl border shadow-2xs w-full max-w-2xl ${isDarkMode ? "bg-slate-900 border-slate-800" : "bg-slate-100/90 border-slate-200/90"
               }`}>
               <button
                 onClick={() => setCurrentView("company_onboarding")}
-                className={`flex-1 flex items-center justify-center gap-2 py-2 px-4 rounded-lg transition-all text-xs sm:text-sm cursor-pointer ${currentView === "company_onboarding"
+                className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg transition-all text-xs sm:text-sm whitespace-nowrap cursor-pointer ${currentView === "company_onboarding"
                   ? isDarkMode
                     ? "bg-slate-800 text-white shadow-sm border border-slate-700 font-black"
                     : "bg-white text-slate-900 shadow-sm border border-slate-200/70 font-black"
@@ -752,13 +802,13 @@ export default function ProspectingHubDashboard() {
                     : "text-slate-600 hover:text-slate-950 font-semibold"
                   }`}
               >
-                <Building2 className={`w-4 h-4 ${currentView === "company_onboarding" ? "text-[#0066FF]" : "text-slate-400"}`} />
+                <Building2 className={`w-4 h-4 shrink-0 ${currentView === "company_onboarding" ? "text-[#0066FF]" : "text-slate-400"}`} />
                 <span>1. Company Profile</span>
               </button>
 
               <button
                 onClick={() => setCurrentView("prospect_hub")}
-                className={`flex-1 flex items-center justify-center gap-2 py-2 px-4 rounded-lg transition-all text-xs sm:text-sm cursor-pointer ${currentView === "prospect_hub"
+                className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg transition-all text-xs sm:text-sm whitespace-nowrap cursor-pointer ${currentView === "prospect_hub"
                   ? isDarkMode
                     ? "bg-slate-800 text-white shadow-sm border border-slate-700 font-black"
                     : "bg-white text-slate-900 shadow-sm border border-slate-200/70 font-black"
@@ -767,8 +817,23 @@ export default function ProspectingHubDashboard() {
                     : "text-slate-600 hover:text-slate-950 font-semibold"
                   }`}
               >
-                <Zap className={`w-4 h-4 ${currentView === "prospect_hub" ? "text-teal-600" : "text-slate-400"}`} />
+                <Zap className={`w-4 h-4 shrink-0 ${currentView === "prospect_hub" ? "text-teal-600" : "text-slate-400"}`} />
                 <span>2. Prospect AI Hub</span>
+              </button>
+
+              <button
+                onClick={() => setCurrentView("marketing_stage")}
+                className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg transition-all text-xs sm:text-sm whitespace-nowrap cursor-pointer ${currentView === "marketing_stage"
+                  ? isDarkMode
+                    ? "bg-slate-800 text-white shadow-sm border border-slate-700 font-black"
+                    : "bg-white text-slate-900 shadow-sm border border-slate-200/70 font-black"
+                  : isDarkMode
+                    ? "text-slate-400 hover:text-white font-semibold"
+                    : "text-slate-600 hover:text-slate-950 font-semibold"
+                  }`}
+              >
+                <TrendingUp className={`w-4 h-4 shrink-0 ${currentView === "marketing_stage" ? "text-[#059669]" : "text-slate-400"}`} />
+                <span>Marketing Stage</span>
               </button>
             </div>
           </div>
@@ -2520,6 +2585,17 @@ export default function ProspectingHubDashboard() {
 
           </main>
         </div>
+      )}
+
+      {/* VIEW 3: MARKETING STAGE TRACKING BOARD (Callback | Interest | Pricing) */}
+      {currentView === "marketing_stage" && (
+        <MarketingStageBoard
+          prospects={prospects}
+          isDarkMode={isDarkMode}
+          companyProfile={companyProfile}
+          onEnrich={handleEnrich}
+          onPushToCrm={handlePushToCrm}
+        />
       )}
 
       {/* MODAL 1: AI SCRIBE (LeadIQ Scribe Outreach Generator) */}
