@@ -438,24 +438,11 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
           </div>
         </div>
 
-        {/* 3. Open Hero Showcase (No Outer Wrapper Box — Directly on Clean Page Canvas) */}
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 sm:pt-8 sm:pb-16 text-left">
-              {/* TOP HEADER: Large Bold Underlined Heading + Subtitle */}
-              <div className="text-center max-w-3xl mx-auto mb-6 sm:mb-8">
-                <h2 className="text-2xl sm:text-3xl md:text-[36px] font-black text-[#0f172a] leading-tight tracking-tight">
-                  <span className="underline decoration-[#059669]/75 decoration-[2.5px] underline-offset-8">
-                    Find ICP companies and contacts
-                  </span>
-                </h2>
-                <p className="mt-4 text-sm sm:text-base text-slate-600 font-medium leading-relaxed">
-                  Stop spending hours searching LinkedIn. Prospect AI delivers accurate company and decision-maker data and automates account research to fuel your prospecting.
-                </p>
-              </div>
-
-              {/* BOTTOM CONTENT: Orbit (Left) <-- Wave String --> Dynamic Account Research (Right) */}
+        {/* 3. Open Hero Showcase (Left Heading | Orbit <-> Green String <-> Account Research) */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 sm:pt-8 sm:pb-16 text-left">
               <div
                 ref={orbitStageRef}
-                className="relative grid grid-cols-1 lg:grid-cols-12 items-center gap-6 lg:gap-8"
+                className="relative grid grid-cols-1 lg:grid-cols-[240px_360px_minmax(0,1fr)] xl:grid-cols-[265px_390px_minmax(0,1fr)] items-center gap-6 lg:gap-4 xl:gap-7"
               >
                 {/* Plain Smooth String SVG Connector (Desktop: Glowing Selected Company -> Account Research) */}
                 {waveCoords && waveCoords.x2 > waveCoords.x1 + 10 && (
@@ -464,7 +451,14 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
                     fill="none"
                   >
                     <defs>
-                      <linearGradient id="icpStringGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <linearGradient
+                        id="icpStringGrad"
+                        gradientUnits="userSpaceOnUse"
+                        x1={waveCoords.x1}
+                        y1={waveCoords.y1}
+                        x2={waveCoords.x2}
+                        y2={waveCoords.y2}
+                      >
                         <stop offset="0%" stopColor="#10B981" />
                         <stop offset="100%" stopColor="#0D9488" />
                       </linearGradient>
@@ -492,9 +486,21 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
                   </svg>
                 )}
 
-                {/* LEFT: Spacious Mirrored PiBi Brand Orbit */}
-                <div className="lg:col-span-5 flex items-center justify-center select-none">
-                  <div className="relative w-full max-w-[430px] aspect-[430/410]">
+                {/* LEFT SIDE: Find ICP Heading + Subtitle */}
+                <div className="text-center lg:text-left flex flex-col justify-center">
+                  <h2 className="text-2xl sm:text-3xl xl:text-[32px] font-black text-[#0f172a] leading-[1.15] tracking-tight">
+                    <span className="underline decoration-[#059669]/80 decoration-[2.5px] underline-offset-[6px]">
+                      Find ICP companies and contacts
+                    </span>
+                  </h2>
+                  <p className="mt-4 text-sm sm:text-[15px] text-slate-600 font-medium leading-relaxed">
+                    Stop spending hours searching LinkedIn. Prospect AI delivers accurate company and decision-maker data and automates account research to fuel your prospecting.
+                  </p>
+                </div>
+
+                {/* CENTER: Spacious Mirrored PiBi Brand Orbit */}
+                <div className="flex items-center justify-center select-none">
+                  <div className="relative w-full max-w-[390px] aspect-[430/410]">
                     {/* SVG Right-Curving Orbital Arc around PiBi Circle */}
                     <svg
                       viewBox="0 0 430 410"
@@ -525,7 +531,7 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
 
                     {/* Clean Pure-White Central PiBi Logo Circle (Positioned Left of the Arc) */}
                     <div
-                      className="absolute -translate-x-1/2 -translate-y-1/2 w-[112px] h-[112px] sm:w-[128px] sm:h-[128px] rounded-full bg-white shadow-[0_16px_45px_rgba(15,23,42,0.12)] border border-slate-100 flex items-center justify-center p-2.5 pointer-events-none z-10 overflow-hidden"
+                      className="absolute -translate-x-1/2 -translate-y-1/2 w-[96px] h-[96px] sm:w-[112px] sm:h-[112px] rounded-full bg-white shadow-[0_16px_45px_rgba(15,23,42,0.12)] border border-slate-100 flex items-center justify-center p-2.5 pointer-events-none z-10 overflow-hidden"
                       style={{ left: "21.4%", top: "50%" }}
                     >
                       <img
@@ -639,7 +645,7 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
                 </div>
 
                 {/* RIGHT: Bigger Dynamic Account Research Panel */}
-                <div className="lg:col-span-7 relative bg-white rounded-2xl border border-slate-200/85 p-6 sm:p-8 flex flex-col justify-between shadow-[0_10px_32px_rgba(15,23,42,0.05)]">
+                <div className="relative bg-white rounded-2xl border border-slate-200/85 p-5 sm:p-6 flex flex-col justify-between shadow-[0_10px_32px_rgba(15,23,42,0.05)] min-w-0">
                   {/* Plain Receiver Anchor Dot on Left Border */}
                   <div
                     ref={researchAnchorRef}
@@ -649,18 +655,18 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
                   </div>
 
                   {/* Visual Illustration Area */}
-                  <div className="flex flex-col sm:flex-row items-center justify-center gap-6 sm:gap-8 pt-1 pb-5">
+                  <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row items-center justify-center gap-5 pt-1 pb-4">
                     {/* Stacked Tilted Account Research Card (Updates Logo & Company Name) */}
-                    <div className="relative w-[154px] h-[138px] shrink-0">
+                    <div className="relative w-[140px] h-[130px] shrink-0">
                       <div className="absolute inset-0 bg-white/80 border border-slate-200/80 rounded-2xl -rotate-6 -translate-x-1.5 translate-y-1 shadow-2xs" />
-                      <div className="relative h-full bg-white border border-slate-100 rounded-2xl shadow-[0_12px_32px_rgba(15,23,42,0.08)] rotate-2 flex flex-col items-center justify-center p-4 gap-2.5 transition-all duration-300">
-                        <span className="text-[13.5px] font-semibold text-slate-600 leading-tight text-center">
+                      <div className="relative h-full bg-white border border-slate-100 rounded-2xl shadow-[0_12px_32px_rgba(15,23,42,0.08)] rotate-2 flex flex-col items-center justify-center p-3.5 gap-2 transition-all duration-300">
+                        <span className="text-[13px] font-semibold text-slate-600 leading-tight text-center">
                           Account
                           <br />
                           Research
                         </span>
                         <div className="flex items-center gap-1.5">
-                          <span className="w-7 h-7 rounded-full overflow-hidden border border-slate-200 flex items-center justify-center bg-white shrink-0 shadow-2xs">
+                          <span className="w-6.5 h-6.5 rounded-full overflow-hidden border border-slate-200 flex items-center justify-center bg-white shrink-0 shadow-2xs">
                             <img
                               src={activeOrbitCompany.src}
                               alt={activeOrbitCompany.name}
@@ -671,18 +677,18 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
                               }
                             />
                           </span>
-                          <span className="text-sm font-bold text-slate-900 tracking-tight truncate max-w-[92px]">
+                          <span className="text-[13px] font-bold text-slate-900 tracking-tight truncate max-w-[84px]">
                             {activeOrbitCompany.name}
                           </span>
                         </div>
-                        <span className="text-[10px] font-bold text-[#3F8326] bg-[#F0FDF4] border border-[#55A638]/40 px-2.5 py-0.5 rounded-full">
+                        <span className="text-[10px] font-bold text-[#3F8326] bg-[#F0FDF4] border border-[#55A638]/40 px-2 py-0.5 rounded-full whitespace-nowrap">
                           {activeOrbitCompany.research.icpScore} ICP Match
                         </span>
                       </div>
                     </div>
 
                     {/* Checklist & Enriched ICP Contacts Row */}
-                    <div className="w-full max-w-[320px] flex flex-col gap-2.5">
+                    <div className="w-full max-w-[320px] xl:flex-1 min-w-0 flex flex-col gap-2.5">
                       <div className="flex items-center justify-between gap-2 mb-0.5">
                         <div className="flex items-center gap-2">
                           <span className="w-5 h-5 rounded-full overflow-hidden border border-slate-200 bg-white flex items-center justify-center shrink-0">
