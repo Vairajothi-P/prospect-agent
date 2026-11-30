@@ -24,7 +24,11 @@ import {
   Lock,
   Unlock,
   Check,
-  RotateCcw
+  RotateCcw,
+  BookOpen,
+  Code,
+  Settings,
+  UserCheck
 } from "lucide-react";
 
 // Integration Brand Logos for Workflow Visual
@@ -52,10 +56,125 @@ function SlackLogo({ className = "w-4 h-4" }) {
   );
 }
 
+function buildStringPath(x1, y1, x2, y2) {
+  const midX = (x1 + x2) / 2;
+  return `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${midX.toFixed(1)} ${y1.toFixed(1)}, ${midX.toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+}
+
+const ORBIT_COMPANIES = [
+  {
+    id: "beatoven",
+    name: "beatoven.ai",
+    src: "/brands/beatoven.png",
+    leftPct: 39.5,
+    topPct: 11.0,
+    sizePx: 52,
+    pillPosition: "left",
+    research: {
+      icpScore: "94%",
+      basicInfo: "Generative Audio • AI",
+      recentNews: "Creator API v2 Launch",
+      techStack: "PyTorch • Next.js • GCP",
+      findingIcp: "Partnerships & CTO",
+      icpProgress: 56,
+      extraContacts: 5,
+      highlight: "creator audio AI & tech-stack"
+    }
+  },
+  {
+    id: "longshot",
+    name: "LongShot",
+    src: "/brands/longshot.png",
+    leftPct: 56.5,
+    topPct: 27.0,
+    sizePx: 54,
+    wideWidthPx: 84,
+    pillPosition: "bottom",
+    research: {
+      icpScore: "96%",
+      basicInfo: "AI Content • Martech",
+      recentNews: "FactGPT Enterprise",
+      techStack: "TypeScript • HubSpot",
+      findingIcp: "VP Marketing, Growth",
+      icpProgress: 68,
+      extraContacts: 6,
+      highlight: "content automation & buyer intent"
+    }
+  },
+  {
+    id: "convin",
+    name: "Convin",
+    src: "/brands/convin.png",
+    leftPct: 62.8,
+    topPct: 50.0,
+    sizePx: 70,
+    pillPosition: "bottom",
+    research: {
+      icpScore: "99%",
+      basicInfo: "Contact Center AI • SaaS",
+      recentNews: "Voice AI Suite Rollout",
+      techStack: "AWS • Python • Salesforce",
+      findingIcp: "VP Sales & RevOps",
+      icpProgress: 62,
+      extraContacts: 8,
+      highlight: "conversation intelligence & RevOps"
+    }
+  },
+  {
+    id: "listnr",
+    name: "Listnr",
+    src: "/brands/listnr.png",
+    leftPct: 56.5,
+    topPct: 73.0,
+    sizePx: 52,
+    pillPosition: "top",
+    research: {
+      icpScore: "92%",
+      basicInfo: "AI Voice & TTS • SaaS",
+      recentNews: "142+ Studio Languages",
+      techStack: "Node.js • AWS • Stripe",
+      findingIcp: "Director of Product",
+      icpProgress: 50,
+      extraContacts: 4,
+      highlight: "voice synthesis & product growth"
+    }
+  },
+  {
+    id: "postify",
+    name: "PostifyAI",
+    src: "/brands/postify.png",
+    leftPct: 39.5,
+    topPct: 89.0,
+    sizePx: 52,
+    pillPosition: "left",
+    research: {
+      icpScore: "95%",
+      basicInfo: "Social Growth AI • B2B",
+      recentNews: "Agency Workflow Suite",
+      techStack: "React • Tailwind • Vercel",
+      findingIcp: "CMOs & Founders",
+      icpProgress: 74,
+      extraContacts: 7,
+      highlight: "B2B social workflow & founder signals"
+    }
+  }
+];
+
+const RESEARCH_AVATARS = [
+  { id: 1, bg: "#FEF3C7", skin: "#F1C27D", hair: "#4A2C2A", shirt: "#EA580C" },
+  { id: 2, bg: "#E0E7FF", skin: "#8D5524", hair: "#1E1B4B", shirt: "#0D9488" },
+  { id: 3, bg: "#FCE7F3", skin: "#FFDBAC", hair: "#7C2D12", shirt: "#2563EB" },
+  { id: 4, bg: "#DCFCE7", skin: "#C68642", hair: "#1F2937", shirt: "#DB2777" },
+  { id: 5, bg: "#F1F5F9", skin: "#F1C27D", hair: "#0F172A", shirt: "#334155" }
+];
+
 export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMode = false }) {
-  const [activeFeatureTab, setActiveFeatureTab] = useState("signals");
-  const [interactiveAngle, setInteractiveAngle] = useState(0);
   const [activeWorkflowCard, setActiveWorkflowCard] = useState(0);
+  const [selectedOrbitCompanyId, setSelectedOrbitCompanyId] = useState("convin");
+  const orbitStageRef = useRef(null);
+  const orbitCompanyRefs = useRef({});
+  const researchAnchorRef = useRef(null);
+  const [waveCoords, setWaveCoords] = useState(null);
 
   // Staggered Reveal Sequence: Step 1 -> Step 2 -> Step 3 (plays ONCE on arrival; replays only on button press)
   const [revealedCount, setRevealedCount] = useState(1);
@@ -110,21 +229,77 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
     };
   }, []);
 
-  const samplePitchAngles = [
+  const activeOrbitCompany =
+    ORBIT_COMPANIES.find((c) => c.id === selectedOrbitCompanyId) || ORBIT_COMPANIES[2];
+
+  // Recompute wave string anchor points between the glowing selected company and Account Research panel
+  useEffect(() => {
+    const updateWave = () => {
+      const stageEl = orbitStageRef.current;
+      const companyEl = orbitCompanyRefs.current[selectedOrbitCompanyId];
+      const anchorEl = researchAnchorRef.current;
+      if (!stageEl || !companyEl || !anchorEl) return;
+
+      const sRect = stageEl.getBoundingClientRect();
+      const cRect = companyEl.getBoundingClientRect();
+      const aRect = anchorEl.getBoundingClientRect();
+
+      if (sRect.width === 0 || aRect.width === 0) return;
+
+      const activeMeta =
+        ORBIT_COMPANIES.find((c) => c.id === selectedOrbitCompanyId) || ORBIT_COMPANIES[2];
+      const halfWidth = (activeMeta.wideWidthPx || activeMeta.sizePx) / 2;
+      const centerX = cRect.left + cRect.width / 2 - sRect.left;
+      const x1 = centerX + halfWidth + 6;
+      const y1 = cRect.top + cRect.height / 2 - sRect.top;
+      const x2 = aRect.left + aRect.width / 2 - sRect.left;
+      const y2 = aRect.top + aRect.height / 2 - sRect.top;
+
+      setWaveCoords({ x1, y1, x2, y2 });
+    };
+
+    const raf = requestAnimationFrame(updateWave);
+    const t = setTimeout(updateWave, 260);
+    window.addEventListener("resize", updateWave);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(t);
+      window.removeEventListener("resize", updateWave);
+    };
+  }, [selectedOrbitCompanyId]);
+
+  const accountResearchSteps = [
     {
-      title: "High-Response SDR Angle",
-      subject: "Quick question regarding CloudNova's RevOps roadmap",
-      body: "Hi Elena, noticed you recently stepped into the VP of RevOps role at CloudNova Systems — congrats! Usually when revops teams scale past Series B, pipeline hygiene and CPQ delays slow down deals. Would you be open to a 10-min chat next Tuesday on how we eliminate SDR admin?"
+      key: "info",
+      label: "Basic company info",
+      detail: activeOrbitCompany.research.basicInfo,
+      Icon: Building2,
+      progress: 100,
+      done: true
     },
     {
-      title: "Executive ROI Angle",
-      subject: "Accelerating CloudNova's revenue cycle by 32%",
-      body: "Hi Elena, congrats on the new role leading Revenue Operations. We recently helped similar B2B tech scale-ups cut manual quoting cycles from 4 days to 45 minutes with automated CPQ guardrails. Worth exploring for your Q3 roadmap?"
+      key: "news",
+      label: "Recent company news",
+      detail: activeOrbitCompany.research.recentNews,
+      Icon: BookOpen,
+      progress: 100,
+      done: true
     },
     {
-      title: "LinkedIn 300-Char InMail",
-      subject: "Connecting on RevOps automation",
-      body: "Hi Elena, congratulations on evaluating new CRM & sales infra at CloudNova! We built Pipeline Intelligence to automate deal scoring and eliminate manual data entry. Would love to share how we compare to legacy tools."
+      key: "tech",
+      label: "Company Tech-stack",
+      detail: activeOrbitCompany.research.techStack,
+      Icon: Code,
+      progress: 100,
+      done: true
+    },
+    {
+      key: "icp",
+      label: "Finding ICP at company",
+      detail: activeOrbitCompany.research.findingIcp,
+      Icon: UserCheck,
+      progress: activeOrbitCompany.research.icpProgress,
+      done: false
     }
   ];
 
@@ -192,237 +367,417 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
         </div>
       </header>
 
-      {/* 2. Hero Section (Matching https://landing-page-crm-eosin.vercel.app/ styling & typography) */}
-      <section id="platform" className="relative pt-8 pb-12 sm:pt-14 sm:pb-16 overflow-hidden">
-        {/* Radial Ambient Glow Layers from Reference */}
-        <div className="absolute inset-0 -z-10 pointer-events-none">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_30%,rgba(43,155,126,0.1),transparent_40%),radial-gradient(circle_at_80%_25%,rgba(13,91,145,0.1),transparent_40%)]" />
-        </div>
-
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center flex flex-col items-center">
-          {/* Main Hero Headline */}
-          <h1 className="text-3xl sm:text-4xl md:text-6xl font-black leading-tight tracking-tight text-[#1e293b] max-w-5xl text-balance">
-            Turn Live Buying Signals into{" "}
-            <span className="bg-gradient-to-r from-[#2563eb] to-[#059669] bg-clip-text text-transparent">
-              Predictable Revenue Pipeline
-            </span>
-          </h1>
-
-          {/* Subtitle */}
-          <p className="mt-6 text-slate-500 max-w-2xl text-base md:text-lg font-medium leading-relaxed text-balance">
-            A unified platform that connects autonomous prospect discovery, waterfall enrichment, and multi-angle AI outreach into one powerful system. Scale faster and stay profitable.
-          </p>
-
-          {/* Hero CTAs (Exact Button Styles from Reference) */}
-          <div className="mt-8 flex flex-col sm:flex-row gap-4 w-full sm:w-auto">
-            <button
-              onClick={onLaunchProspectAI}
-              className="inline-flex items-center justify-center gap-3 rounded-full bg-[#097391] hover:bg-[#075f78] text-white px-8 py-4 font-black shadow-xl hover:shadow-[#097391]/35 transition-all hover:scale-105 cursor-pointer active:scale-95"
-            >
-              <Sparkles className="w-5 h-5 text-cyan-200" />
-              <span>Launch Prospect AI</span>
-              <ArrowRight className="w-5 h-5" />
-            </button>
-
-            <button
-              onClick={onExploreHub}
-              className="inline-flex items-center justify-center gap-3 rounded-full border-2 border-slate-200 px-8 py-4 text-[#1e293b] font-black hover:bg-slate-50 transition-all cursor-pointer active:scale-95 shadow-xs"
-            >
-              <Zap className="w-4 h-4 text-[#097391]" />
-              <span>Explore Live Hub</span>
-            </button>
+      {/* 2. Hero Section (Blurred CRM Banner + Boxless Open ICP Orbit Showcase) */}
+      <section id="platform" className="relative -mt-[86px] overflow-hidden">
+        {/* Top Hero Banner (inset-0 backdrop covers only top headline, CTAs & stats cleanly) */}
+        <div className="relative isolate pt-[124px] pb-14 sm:pt-[140px] sm:pb-16 overflow-hidden">
+          {/* Blurred CRM Pipeline, Customer Nodes & Revenue Analytics Backdrop */}
+          <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none select-none">
+            <img
+              src="/hero-crm.jpg"
+              alt=""
+              aria-hidden="true"
+              className="w-full h-full object-cover object-center blur-[3px] scale-[1.03] saturate-[1.12]"
+            />
+            {/* Focused Center Contrast Vignette so text pops sharply while CRM Kanban cards & pipeline charts remain clearly visible */}
+            <div className="absolute inset-0 bg-gradient-to-b from-[#071729]/30 via-transparent to-[#071729]/25" />
+            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_46%,rgba(7,23,41,0.58)_0%,rgba(7,23,41,0.22)_58%,rgba(7,23,41,0.08)_100%)]" />
+            {/* Smooth Fade into #fdfdfd right above the Open Showcase */}
+            <div className="absolute inset-x-0 bottom-0 h-28 sm:h-36 bg-gradient-to-b from-transparent via-[#fdfdfd]/85 to-[#fdfdfd]" />
           </div>
 
-          {/* Micro Stat Highlights with Left Border (Direct Reference Pattern) */}
-          <div className="mt-10 flex flex-wrap items-center justify-center gap-6 md:gap-12 text-left">
-            <div className="border-l-4 border-[#059669] pl-4">
-              <p className="text-2xl md:text-4xl font-black text-[#1e293b]">3x</p>
-              <p className="text-[10px] md:text-xs font-bold text-slate-400 uppercase tracking-widest">Pipeline Growth</p>
+          <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center flex flex-col items-center">
+            {/* Main Hero Headline */}
+            <h1 className="text-3xl sm:text-4xl md:text-6xl font-black leading-tight tracking-tight text-white max-w-5xl text-balance drop-shadow-[0_4px_22px_rgba(0,0,0,0.45)]">
+              Turn Live Buying Signals into{" "}
+              <span className="bg-gradient-to-r from-[#38bdf8] via-[#2dd4bf] to-[#34d399] bg-clip-text text-transparent">
+                Predictable Revenue Pipeline
+              </span>
+            </h1>
+
+            {/* Subtitle */}
+            <p className="mt-6 text-slate-100 max-w-2xl text-base md:text-lg font-medium leading-relaxed text-balance drop-shadow-[0_2px_12px_rgba(0,0,0,0.6)]">
+              A unified platform that connects autonomous prospect discovery, waterfall enrichment, and multi-angle AI outreach into one powerful system. Scale faster and stay profitable.
+            </p>
+
+            {/* Hero CTAs */}
+            <div className="mt-8 flex flex-col sm:flex-row gap-4 w-full sm:w-auto">
+              <button
+                onClick={onLaunchProspectAI}
+                className="inline-flex items-center justify-center gap-3 rounded-full bg-gradient-to-r from-[#0ea5e9] via-[#097391] to-[#059669] hover:brightness-110 border border-cyan-300/40 text-white px-8 py-4 font-black shadow-[0_14px_34px_rgba(6,182,212,0.38)] transition-all hover:scale-105 cursor-pointer active:scale-95"
+              >
+                <Sparkles className="w-5 h-5 text-cyan-200" />
+                <span>Launch Prospect AI</span>
+                <ArrowRight className="w-5 h-5" />
+              </button>
+
+              <button
+                onClick={onExploreHub}
+                className="inline-flex items-center justify-center gap-3 rounded-full border border-white bg-white/95 hover:bg-white px-8 py-4 text-[#0f172a] font-black shadow-[0_12px_30px_rgba(0,0,0,0.24)] transition-all hover:scale-[1.02] cursor-pointer active:scale-95"
+              >
+                <Zap className="w-4 h-4 text-[#097391]" />
+                <span>Explore Live Hub</span>
+              </button>
             </div>
-            <div className="border-l-4 border-[#2563eb] pl-4">
-              <p className="text-2xl md:text-4xl font-black text-[#1e293b]">98%</p>
-              <p className="text-[10px] md:text-xs font-bold text-slate-400 uppercase tracking-widest">Verified Accuracy</p>
-            </div>
-            <div className="border-l-4 border-[#1e293b] pl-4">
-              <p className="text-2xl md:text-4xl font-black text-[#1e293b]">Zero</p>
-              <p className="text-[10px] md:text-xs font-bold text-slate-400 uppercase tracking-widest">Manual SDR Admin</p>
-            </div>
-          </div>
 
-          {/* 3. Hero Visual Showcase - Interactive Mockup of Prospect AI Command Center */}
-          <div className="mt-14 w-full max-w-6xl relative group">
-            {/* Ambient Teal Radial Glow to make it pop off the page */}
-            <div className="absolute -inset-2 sm:-inset-4 bg-gradient-to-r from-teal-500/30 via-emerald-400/25 to-teal-500/30 rounded-3xl blur-2xl -z-10 opacity-75 group-hover:opacity-100 transition-opacity duration-700" />
-
-            <div className="relative rounded-3xl p-2.5 sm:p-3.5 bg-gradient-to-b from-teal-100/90 via-slate-100/70 to-teal-100/60 border-2 border-teal-300/90 shadow-[0_20px_60px_-15px_rgba(13,148,136,0.3)] ring-4 ring-teal-500/15">
-              {/* Window Bar */}
-              <div className="bg-white rounded-2xl border border-teal-200/80 overflow-hidden shadow-sm">
-                {/* Browser Title Bar */}
-                <div className="bg-gradient-to-r from-teal-50/70 via-slate-50 to-teal-50/40 px-4 py-3 border-b border-teal-100/80 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-3 h-3 rounded-full bg-red-400" />
-                    <div className="w-3 h-3 rounded-full bg-amber-400" />
-                    <div className="w-3 h-3 rounded-full bg-emerald-400" />
-                    <div className="ml-2 hidden sm:flex items-center gap-1.5 bg-white/80 border border-teal-200/60 px-3 py-0.5 rounded-full shadow-2xs">
-                      <span className="w-2 h-2 rounded-full bg-teal-500" />
-                      <span className="text-xs font-semibold text-slate-500">
-                        https://smartcrm.pibi.io/prospect-ai
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-bold text-teal-700 bg-teal-50 border border-teal-300/80 px-2.5 py-0.5 rounded-full flex items-center gap-1.5 shadow-2xs">
-                      <span className="w-1.5 h-1.5 rounded-full bg-teal-500 animate-pulse" />
-                      Live ICP Match Active
-                    </span>
-                    <button
-                      onClick={onLaunchProspectAI}
-                      className="bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold px-3 py-1 rounded-lg transition-colors cursor-pointer flex items-center gap-1 shadow-sm shadow-teal-600/20"
-                    >
-                      <span>Open in App</span>
-                      <ArrowRight className="w-3 h-3" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Dashboard Showcase Content */}
-                <div className="p-4 sm:p-6 bg-gradient-to-b from-teal-50/20 via-slate-50/40 to-slate-50/60 flex flex-col gap-5 text-left">
-                  {/* Top Bar inside Mockup */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-r from-teal-50/60 via-white to-white p-4 rounded-xl border border-teal-200/80 shadow-2xs">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-teal-600 text-white flex items-center justify-center font-black shadow-sm shadow-teal-600/30">
-                        AI
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-extrabold text-slate-900 text-sm sm:text-base">Target ICP: Smart CRM &amp; CPQ</h3>
-                          <span className="bg-teal-100/80 text-teal-800 text-xs font-bold px-2.5 py-0.5 rounded-full border border-teal-200">
-                            2 Products Active
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-500 mt-0.5">
-                          Matching: Software &amp; SaaS, FinTech • Personas: VP of RevOps, Head of Sales
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <div className="text-xs text-slate-700 bg-white px-3 py-1.5 rounded-lg border border-slate-200 font-semibold shadow-2xs">
-                        Matched: <strong className="text-slate-900 font-black">12 Hot Prospects</strong>
-                      </div>
-                      <div className="text-xs text-teal-800 bg-teal-100/70 px-3 py-1.5 rounded-lg border border-teal-300/80 font-extrabold shadow-2xs flex items-center gap-1">
-                        <Sparkles className="w-3.5 h-3.5 text-teal-600" />
-                        <span>98% Match Rate</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 2-Column Split: Prospect Signal + AI Scribe Outreach Engine */}
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                    {/* Left Column: Real-time Buying Signal & Prospect Lead */}
-                    <div className="lg:col-span-5 bg-white p-4.5 rounded-xl border border-teal-100 shadow-2xs flex flex-col gap-3.5 hover:border-teal-300 transition-colors">
-                      <div className="flex items-center justify-between pb-2 border-b border-teal-50">
-                        <span className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                          <Zap className="w-3.5 h-3.5 text-amber-500" />
-                          Live Intent Trigger
-                        </span>
-                        <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                          10m ago
-                        </span>
-                      </div>
-
-                      <div className="p-3 bg-amber-50/80 border border-amber-200/90 rounded-xl">
-                        <div className="flex items-start gap-2.5">
-                          <div className="w-2 h-2 rounded-full bg-amber-500 mt-1.5 shrink-0" />
-                          <div>
-                            <p className="text-xs font-bold text-amber-950">
-                              Elena Rostova promoted to VP of Revenue Operations
-                            </p>
-                            <p className="text-[11px] text-amber-800/90 mt-0.5">
-                              CloudNova Systems just announced executive restructuring post-$35M Series B.
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="p-3 bg-gradient-to-r from-teal-50/40 via-white to-slate-50 rounded-xl border border-teal-200/70 flex items-center justify-between shadow-2xs">
-                        <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-full bg-teal-600 text-white font-bold flex items-center justify-center text-xs shadow-xs">
-                            ER
-                          </div>
-                          <div>
-                            <div className="text-xs font-extrabold text-slate-900">Elena Rostova</div>
-                            <div className="text-[11px] text-slate-500">VP of Revenue Operations • CloudNova</div>
-                          </div>
-                        </div>
-                        <span className="text-xs font-extrabold text-teal-700 bg-teal-50 border border-teal-300 px-2.5 py-1 rounded-md shadow-2xs">
-                          98% ICP
-                        </span>
-                      </div>
-
-                      <div className="text-xs text-slate-500 flex items-center justify-between pt-1">
-                        <span>Email: <strong className="text-slate-800">elena.rostova@cloudnova.io</strong></span>
-                        <span className="text-emerald-600 font-bold flex items-center gap-1">
-                          <ShieldCheck className="w-3.5 h-3.5" />
-                          Verified
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Right Column: AI Scribe Instant Pitch Preview */}
-                    <div className="lg:col-span-7 bg-white p-4.5 rounded-xl border border-teal-100 shadow-2xs flex flex-col gap-3 hover:border-teal-300 transition-colors">
-                      <div className="flex items-center justify-between pb-2 border-b border-teal-50 flex-wrap gap-2">
-                        <div className="flex items-center gap-2">
-                          <Sparkles className="w-4 h-4 text-teal-600" />
-                          <span className="text-xs font-extrabold text-slate-900">AI Scribe Dynamic Multi-Angle Pitch</span>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          {samplePitchAngles.map((angle, idx) => (
-                            <button
-                              key={angle.title}
-                              onClick={() => setInteractiveAngle(idx)}
-                              className={`text-[11px] font-bold px-2.5 py-1 rounded-md cursor-pointer transition-all ${
-                                interactiveAngle === idx
-                                  ? "bg-teal-600 text-white shadow-xs"
-                                  : "text-slate-500 hover:bg-teal-50 hover:text-teal-700"
-                              }`}
-                            >
-                              Angle {idx + 1}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="bg-gradient-to-b from-teal-50/30 to-slate-50 rounded-xl p-3.5 border border-teal-200/60 text-xs flex flex-col gap-2">
-                        <div className="font-semibold text-slate-600 flex items-center gap-1.5">
-                          <span className="text-slate-400">Subject:</span>
-                          <span className="text-slate-900 font-bold">{samplePitchAngles[interactiveAngle].subject}</span>
-                        </div>
-                        <p className="text-slate-700 leading-relaxed text-[11px] sm:text-xs">
-                          {samplePitchAngles[interactiveAngle].body}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center justify-between pt-2 border-t border-teal-50">
-                        <div className="flex items-center gap-2">
-                          <span className="text-[11px] font-bold text-slate-500">Auto-Push:</span>
-                          <span className="text-[11px] font-bold text-teal-800 bg-teal-100/70 px-2.5 py-0.5 rounded border border-teal-300/80">
-                            Smart CRM Webhook (200 OK)
-                          </span>
-                        </div>
-                        <button
-                          onClick={onLaunchProspectAI}
-                          className="bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold px-3.5 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-sm shadow-teal-600/20 active:scale-98"
-                        >
-                          <span>Generate for Your ICP</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+            {/* Micro Stat Highlights with Left Border in Elevated Frosted Glass Card */}
+            <div className="mt-10 inline-flex flex-wrap items-center justify-center gap-6 md:gap-12 text-left rounded-2xl bg-white/95 backdrop-blur-xl border border-white shadow-[0_18px_45px_rgba(7,21,38,0.28)] px-6 py-4 sm:px-10 sm:py-5">
+              <div className="border-l-4 border-[#059669] pl-4">
+                <p className="text-2xl md:text-4xl font-black text-[#0f172a]">3x</p>
+                <p className="text-[10px] md:text-xs font-bold text-slate-600 uppercase tracking-widest">Pipeline Growth</p>
+              </div>
+              <div className="border-l-4 border-[#2563eb] pl-4">
+                <p className="text-2xl md:text-4xl font-black text-[#0f172a]">98%</p>
+                <p className="text-[10px] md:text-xs font-bold text-slate-600 uppercase tracking-widest">Verified Accuracy</p>
+              </div>
+              <div className="border-l-4 border-[#0f172a] pl-4">
+                <p className="text-2xl md:text-4xl font-black text-[#0f172a]">Zero</p>
+                <p className="text-[10px] md:text-xs font-bold text-slate-600 uppercase tracking-widest">Manual SDR Admin</p>
               </div>
             </div>
           </div>
+        </div>
+
+        {/* 3. Open Hero Showcase (No Outer Wrapper Box — Directly on Clean Page Canvas) */}
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 sm:pt-8 sm:pb-16 text-left">
+              {/* TOP HEADER: Large Bold Underlined Heading + Subtitle */}
+              <div className="text-center max-w-3xl mx-auto mb-6 sm:mb-8">
+                <h2 className="text-2xl sm:text-3xl md:text-[36px] font-black text-[#0f172a] leading-tight tracking-tight">
+                  <span className="underline decoration-[#059669]/75 decoration-[2.5px] underline-offset-8">
+                    Find ICP companies and contacts
+                  </span>
+                </h2>
+                <p className="mt-4 text-sm sm:text-base text-slate-600 font-medium leading-relaxed">
+                  Stop spending hours searching LinkedIn. Prospect AI delivers accurate company and decision-maker data and automates account research to fuel your prospecting.
+                </p>
+              </div>
+
+              {/* BOTTOM CONTENT: Orbit (Left) <-- Wave String --> Dynamic Account Research (Right) */}
+              <div
+                ref={orbitStageRef}
+                className="relative grid grid-cols-1 lg:grid-cols-12 items-center gap-6 lg:gap-8"
+              >
+                {/* Plain Smooth String SVG Connector (Desktop: Glowing Selected Company -> Account Research) */}
+                {waveCoords && waveCoords.x2 > waveCoords.x1 + 10 && (
+                  <svg
+                    className="hidden lg:block absolute inset-0 w-full h-full pointer-events-none z-10 overflow-visible"
+                    fill="none"
+                  >
+                    <defs>
+                      <linearGradient id="icpStringGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" stopColor="#10B981" />
+                        <stop offset="100%" stopColor="#0D9488" />
+                      </linearGradient>
+                    </defs>
+
+                    <path
+                      d={buildStringPath(
+                        waveCoords.x1,
+                        waveCoords.y1,
+                        waveCoords.x2,
+                        waveCoords.y2
+                      )}
+                      stroke="url(#icpStringGrad)"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                    />
+                    <circle
+                      cx={waveCoords.x1}
+                      cy={waveCoords.y1}
+                      r="3.5"
+                      fill="#10B981"
+                      stroke="#FFFFFF"
+                      strokeWidth="1.5"
+                    />
+                  </svg>
+                )}
+
+                {/* LEFT: Spacious Mirrored PiBi Brand Orbit */}
+                <div className="lg:col-span-5 flex items-center justify-center select-none">
+                  <div className="relative w-full max-w-[430px] aspect-[430/410]">
+                    {/* SVG Right-Curving Orbital Arc around PiBi Circle */}
+                    <svg
+                      viewBox="0 0 430 410"
+                      className="absolute inset-0 w-full h-full pointer-events-none"
+                      fill="none"
+                    >
+                      <path
+                        d="M 135 32.3 A 178 178 0 0 1 135 377.7"
+                        stroke="#CBD5E1"
+                        strokeWidth="4.5"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+
+                    {/* Static Role Pills along the Outer Curve */}
+                    <span
+                      className="absolute -translate-x-1/2 -translate-y-1/2 bg-[#F3EFFF] text-slate-600 border border-[#E4DCF9] text-[11px] font-semibold px-3.5 py-1 rounded-full shadow-2xs pointer-events-none whitespace-nowrap rotate-[22deg]"
+                      style={{ left: "79%", top: "14.5%" }}
+                    >
+                      Influencer
+                    </span>
+                    <span
+                      className="absolute -translate-x-1/2 -translate-y-1/2 bg-[#F1F2F4] text-slate-500 border border-slate-200/80 text-[11px] font-semibold px-3.5 py-1 rounded-full shadow-2xs pointer-events-none whitespace-nowrap -rotate-[34deg]"
+                      style={{ left: "79%", top: "85.5%" }}
+                    >
+                      Executive
+                    </span>
+
+                    {/* Clean Pure-White Central PiBi Logo Circle (Positioned Left of the Arc) */}
+                    <div
+                      className="absolute -translate-x-1/2 -translate-y-1/2 w-[112px] h-[112px] sm:w-[128px] sm:h-[128px] rounded-full bg-white shadow-[0_16px_45px_rgba(15,23,42,0.12)] border border-slate-100 flex items-center justify-center p-2.5 pointer-events-none z-10 overflow-hidden"
+                      style={{ left: "21.4%", top: "50%" }}
+                    >
+                      <img
+                        src="/brands/pibi-orbit.png"
+                        alt="PiBi Prospect AI"
+                        className="w-full h-full object-contain rounded-full"
+                      />
+                    </div>
+
+                    {/* 5 Spacious Brand Circles curving Right of the PiBi Logo */}
+                    {ORBIT_COMPANIES.map((company) => {
+                      const isSelected = company.id === selectedOrbitCompanyId;
+                      const circleDim = company.sizePx;
+                      return (
+                        <React.Fragment key={company.id}>
+                          {/* Outer Emerald/Teal Aura Glow ONLY for Selected Company */}
+                          {isSelected && (
+                            <div
+                              className="absolute rounded-full bg-gradient-to-tr from-emerald-400/55 via-teal-400/50 to-green-300/55 blur-md pointer-events-none z-10 animate-icp-aura"
+                              style={{
+                                left: `${company.leftPct}%`,
+                                top: `${company.topPct}%`,
+                                width: `${circleDim + 32}px`,
+                                height: `${circleDim + 32}px`
+                              }}
+                            />
+                          )}
+
+                          <button
+                            ref={(el) => {
+                              orbitCompanyRefs.current[company.id] = el;
+                            }}
+                            type="button"
+                            onClick={() => setSelectedOrbitCompanyId(company.id)}
+                            title={`${company.name}${isSelected ? " (Selected ICP Match)" : " — Click to preview Account Research"}`}
+                            className={`absolute rounded-full flex items-center justify-center cursor-pointer transition-all duration-300 focus:outline-none ${isSelected
+                              ? "z-20 animate-icp-pop"
+                              : "-translate-x-1/2 -translate-y-1/2 z-10 hover:scale-105 opacity-95"
+                              }`}
+                            style={{
+                              left: `${company.leftPct}%`,
+                              top: `${company.topPct}%`,
+                              width: `${company.wideWidthPx || circleDim}px`,
+                              height: `${circleDim}px`
+                            }}
+                          >
+                            {/* Inner Circular Plate (carries glow & border cleanly) */}
+                            <span
+                              className={`relative rounded-full flex items-center justify-center transition-all duration-300 ${isSelected
+                                ? "animate-icp-glow"
+                                : "ring-1 ring-slate-200/90 shadow-xs"
+                                }`}
+                              style={{
+                                width: `${circleDim}px`,
+                                height: `${circleDim}px`
+                              }}
+                            >
+                              <img
+                                src={company.src}
+                                alt={company.name}
+                                className={
+                                  company.wideWidthPx
+                                    ? "max-w-none h-[58px] w-[88px] object-contain pointer-events-none"
+                                    : "w-full h-full rounded-full object-cover pointer-events-none"
+                                }
+                              />
+
+                              {/* Glowing Pop Tick Badge ONLY on Selected Company */}
+                              {isSelected && (
+                                <span
+                                  className="absolute -top-0.5 -right-0.5 w-5 h-5 rounded-full bg-[#4EA031] text-white border-2 border-white flex items-center justify-center shadow-[0_0_12px_rgba(34,197,94,0.85)] z-30"
+                                  aria-label="Matched ICP"
+                                >
+                                  <Check className="w-3 h-3 stroke-[3.5]" />
+                                </span>
+                              )}
+
+                              {/* Active "ICP Match" Pill tucked neatly on the Selected Company */}
+                              {isSelected && (
+                                <span
+                                  className={`absolute ${company.pillPosition === "left"
+                                    ? "right-full mr-2.5 top-1/2 -translate-y-1/2"
+                                    : company.pillPosition === "top"
+                                      ? "left-1/2 -translate-x-1/2 -top-7"
+                                      : "left-1/2 -translate-x-1/2 -bottom-6"
+                                    } inline-flex items-center gap-1 bg-[#F0FDF4] text-[#3F8326] border border-[#55A638] text-[9.5px] font-bold px-2 py-0.5 rounded-full shadow-[0_0_12px_rgba(85,166,56,0.35)] whitespace-nowrap z-30 pointer-events-none`}
+                                >
+                                  <CheckCircle2 className="w-2.5 h-2.5 text-[#4EA031]" />
+                                  <span>ICP Match</span>
+                                </span>
+                              )}
+                            </span>
+                          </button>
+                        </React.Fragment>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Mobile Plain Vertical String Connector */}
+                <div className="flex lg:hidden justify-center -my-2 pointer-events-none">
+                  <svg width="24" height="36" viewBox="0 0 24 36" fill="none">
+                    <path
+                      d="M 12 2 L 12 34"
+                      stroke="#10B981"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                    />
+                    <circle cx="12" cy="32" r="3" fill="#10B981" />
+                  </svg>
+                </div>
+
+                {/* RIGHT: Bigger Dynamic Account Research Panel */}
+                <div className="lg:col-span-7 relative bg-white rounded-2xl border border-slate-200/85 p-6 sm:p-8 flex flex-col justify-between shadow-[0_10px_32px_rgba(15,23,42,0.05)]">
+                  {/* Plain Receiver Anchor Dot on Left Border */}
+                  <div
+                    ref={researchAnchorRef}
+                    className="hidden lg:flex items-center justify-center absolute -left-2 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-white border-2 border-emerald-500 z-20"
+                  >
+                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  </div>
+
+                  {/* Visual Illustration Area */}
+                  <div className="flex flex-col sm:flex-row items-center justify-center gap-6 sm:gap-8 pt-1 pb-5">
+                    {/* Stacked Tilted Account Research Card (Updates Logo & Company Name) */}
+                    <div className="relative w-[154px] h-[138px] shrink-0">
+                      <div className="absolute inset-0 bg-white/80 border border-slate-200/80 rounded-2xl -rotate-6 -translate-x-1.5 translate-y-1 shadow-2xs" />
+                      <div className="relative h-full bg-white border border-slate-100 rounded-2xl shadow-[0_12px_32px_rgba(15,23,42,0.08)] rotate-2 flex flex-col items-center justify-center p-4 gap-2.5 transition-all duration-300">
+                        <span className="text-[13.5px] font-semibold text-slate-600 leading-tight text-center">
+                          Account
+                          <br />
+                          Research
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-7 h-7 rounded-full overflow-hidden border border-slate-200 flex items-center justify-center bg-white shrink-0 shadow-2xs">
+                            <img
+                              src={activeOrbitCompany.src}
+                              alt={activeOrbitCompany.name}
+                              className={
+                                activeOrbitCompany.wideWidthPx
+                                  ? "w-full h-full object-contain p-0.5"
+                                  : "w-full h-full object-cover"
+                              }
+                            />
+                          </span>
+                          <span className="text-sm font-bold text-slate-900 tracking-tight truncate max-w-[92px]">
+                            {activeOrbitCompany.name}
+                          </span>
+                        </div>
+                        <span className="text-[10px] font-bold text-[#3F8326] bg-[#F0FDF4] border border-[#55A638]/40 px-2.5 py-0.5 rounded-full">
+                          {activeOrbitCompany.research.icpScore} ICP Match
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Checklist & Enriched ICP Contacts Row */}
+                    <div className="w-full max-w-[320px] flex flex-col gap-2.5">
+                      <div className="flex items-center justify-between gap-2 mb-0.5">
+                        <div className="flex items-center gap-2">
+                          <span className="w-5 h-5 rounded-full overflow-hidden border border-slate-200 bg-white flex items-center justify-center shrink-0">
+                            <img
+                              src={activeOrbitCompany.src}
+                              alt={activeOrbitCompany.name}
+                              className={
+                                activeOrbitCompany.wideWidthPx
+                                  ? "w-full h-full object-contain p-0.5"
+                                  : "w-full h-full object-cover"
+                              }
+                            />
+                          </span>
+                          <span className="text-xs sm:text-[13px] font-bold text-slate-800">
+                            {activeOrbitCompany.name} Account
+                          </span>
+                        </div>
+                      </div>
+
+                      {accountResearchSteps.map(({ key, label, detail, Icon, progress, done }) => (
+                        <div key={key} className="space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <Icon className={`w-3.5 h-3.5 shrink-0 ${done ? "text-slate-400" : "text-[#55a638]"}`} />
+                              <span className={`text-[11.5px] font-medium whitespace-nowrap ${done ? "text-slate-600" : "text-[#4f9a35] font-semibold"}`}>
+                                {label}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span className={`text-[10.5px] truncate max-w-[125px] ${done ? "text-slate-500 font-medium" : "text-[#4f9a35] font-semibold"}`}>
+                                {detail}
+                              </span>
+                              {done ? (
+                                <Check className="w-3.5 h-3.5 text-[#4f9a35] shrink-0" />
+                              ) : (
+                                <Settings className="w-3.5 h-3.5 text-slate-400 animate-spin [animation-duration:6s] shrink-0" />
+                              )}
+                            </div>
+                          </div>
+                          <div className="w-full h-1.5 bg-slate-200/80 rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-[#55a638] rounded-full transition-all duration-500"
+                              style={{ width: `${progress}%` }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+
+                      {/* Overlapping Avatar Circles + Dynamic "+N" + Loader */}
+                      <div className="flex items-center gap-2 pt-1.5">
+                        <div className="flex items-center -space-x-1.5">
+                          {RESEARCH_AVATARS.map((av) => (
+                            <div
+                              key={av.id}
+                              className="w-6.5 h-6.5 rounded-full border-2 border-white overflow-hidden shadow-2xs shrink-0"
+                              style={{ backgroundColor: av.bg }}
+                            >
+                              <svg viewBox="0 0 24 24" className="w-full h-full">
+                                <circle cx="12" cy="8.5" r="4" fill={av.skin} />
+                                <path d="M8 7.5c0-2.5 1.8-4.2 4-4.2s4 1.7 4 4.2c-.8-1.4-2.2-2-4-2s-3.2.6-4 2z" fill={av.hair} />
+                                <path d="M4.5 22c.8-4 3.6-6.2 7.5-6.2s6.7 2.2 7.5 6.2H4.5z" fill={av.shirt} />
+                              </svg>
+                            </div>
+                          ))}
+                          <span className="w-6.5 h-6.5 rounded-full bg-slate-200 border-2 border-white text-slate-700 text-[10px] font-bold flex items-center justify-center shrink-0">
+                            +{activeOrbitCompany.research.extraContacts}
+                          </span>
+                        </div>
+
+                        {/* Radial Spoke Spinner */}
+                        <svg className="w-4 h-4 text-slate-800 animate-spin [animation-duration:2.4s]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                          <line x1="12" y1="2.5" x2="12" y2="5.5" />
+                          <line x1="12" y1="18.5" x2="12" y2="21.5" opacity="0.35" />
+                          <line x1="4.9" y1="4.9" x2="7.1" y2="7.1" opacity="0.85" />
+                          <line x1="16.9" y1="16.9" x2="19.1" y2="19.1" opacity="0.45" />
+                          <line x1="2.5" y1="12" x2="5.5" y2="12" opacity="0.7" />
+                          <line x1="18.5" y1="12" x2="21.5" y2="12" opacity="0.25" />
+                          <line x1="4.9" y1="19.1" x2="7.1" y2="16.9" opacity="0.55" />
+                          <line x1="16.9" y1="7.1" x2="19.1" y2="4.9" opacity="0.95" />
+                        </svg>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Bottom Text Copy inside Right Panel */}
+                  <div className="pt-3 border-t border-slate-200/70">
+                    <h3 className="text-lg sm:text-xl font-bold text-[#0f172a] leading-snug underline decoration-[#0f172a]/85 decoration-[1.5px] underline-offset-4">
+                      Automate account research
+                    </h3>
+                    <p className="mt-2.5 text-xs sm:text-sm text-slate-600 leading-relaxed font-normal">
+                      Skip manual research delays. Prospect AI delivers instant {activeOrbitCompany.research.highlight} insights for <strong className="text-slate-800 font-semibold">{activeOrbitCompany.name}</strong> to accelerate your outreach.
+                    </p>
+                  </div>
+                </div>
+              </div>
         </div>
       </section>
 
@@ -442,11 +797,11 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
             </p>
           </div>
 
-          {/* 3-Stage Pipeline Diagram (Direct Ref Style) */}
-          <div className="relative flex flex-col xl:flex-row items-center justify-between gap-4 lg:gap-3 my-4">
+          {/* 3-Stage Pipeline Diagram (Responsive Grid: Zero Horizontal Clipping) */}
+          <div className="relative flex flex-col xl:grid xl:grid-cols-[224px_48px_minmax(0,1fr)_24px_248px] 2xl:grid-cols-[248px_60px_minmax(0,1fr)_32px_272px] xl:items-center gap-4 xl:gap-2.5 2xl:gap-3.5 my-4">
 
             {/* STAGE 1 (LEFT): Centralize account data from multiple sources */}
-            <div className="w-full xl:w-64 shrink-0 flex flex-col">
+            <div className="w-full min-w-0 flex flex-col">
               <div className="text-center xl:text-left mb-2">
                 <span className="text-xs font-extrabold text-[#1e293b] block">
                   Centralize account data
@@ -456,9 +811,9 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
                 </span>
               </div>
 
-              <div className="bg-white rounded-2xl p-5 border-2 border-teal-500 ring-2 ring-teal-500/20 shadow-md hover:shadow-lg hover:scale-[1.01] transition-all flex flex-col gap-4">
+              <div className="bg-white rounded-2xl p-4 border-2 border-teal-500 ring-2 ring-teal-500/20 shadow-md hover:shadow-lg transition-all flex flex-col gap-3">
                 {/* Integration Logos Row */}
-                <div className="flex items-center gap-2 pb-2.5 border-b border-slate-100">
+                <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
                   <div className="w-6 h-6 rounded-lg bg-sky-50 flex items-center justify-center p-1 shadow-2xs" title="Salesforce">
                     <SalesforceLogo className="w-4 h-4" />
                   </div>
@@ -480,16 +835,16 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
                   </p>
                 </div>
 
-                <div className="pt-2 border-t border-slate-100 flex flex-col gap-1 text-[11px]">
-                  <div className="flex items-center justify-between text-slate-600 font-semibold">
-                    <span>Database Status:</span>
-                    <span className="text-[#059669] bg-[#059669]/10 px-2 py-0.5 rounded font-bold border border-[#059669]/20 whitespace-nowrap">
-                      ✓ Deduplication Active
+                <div className="pt-2 border-t border-slate-100 flex flex-col gap-1.5 text-[10.5px]">
+                  <div className="flex items-center justify-between gap-1 text-slate-600 font-semibold">
+                    <span>Database:</span>
+                    <span className="text-[#059669] bg-[#059669]/10 px-1.5 py-0.5 rounded font-bold border border-[#059669]/20 whitespace-nowrap">
+                      ✓ Dedup Active
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-slate-600 font-semibold">
-                    <span>2-Way Webhook:</span>
-                    <span className="text-[#2563eb] bg-[#2563eb]/10 px-2 py-0.5 rounded font-bold border border-[#2563eb]/20 whitespace-nowrap">
+                  <div className="flex items-center justify-between gap-1 text-slate-600 font-semibold">
+                    <span>Webhook:</span>
+                    <span className="text-[#2563eb] bg-[#2563eb]/10 px-1.5 py-0.5 rounded font-bold border border-[#2563eb]/20 whitespace-nowrap">
                       200 OK Live
                     </span>
                   </div>
@@ -498,32 +853,32 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
             </div>
 
             {/* CONNECTOR 1: Flow into Center with Circular Node Icons */}
-            <div className="hidden xl:flex items-center justify-center px-1 relative">
+            <div className="hidden xl:flex items-center justify-center relative">
               <div className="flex flex-col items-center gap-1.5">
-                <div className="grid grid-cols-2 gap-1.5 p-1.5 bg-slate-100/90 rounded-xl border border-slate-200 shadow-2xs">
-                  <div className="w-7 h-7 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-[#059669] shadow-2xs hover:scale-105 transition-transform" title="Multi-Source Ingestion">
-                    <Layers className="w-3.5 h-3.5" />
+                <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100/90 rounded-lg border border-slate-200 shadow-2xs">
+                  <div className="w-5 h-5 rounded bg-white border border-slate-200 flex items-center justify-center text-[#059669] shadow-2xs" title="Multi-Source Ingestion">
+                    <Layers className="w-3 h-3" />
                   </div>
-                  <div className="w-7 h-7 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-[#2563eb] shadow-2xs hover:scale-105 transition-transform" title="Data Enrichment">
-                    <Database className="w-3.5 h-3.5" />
+                  <div className="w-5 h-5 rounded bg-white border border-slate-200 flex items-center justify-center text-[#2563eb] shadow-2xs" title="Data Enrichment">
+                    <Database className="w-3 h-3" />
                   </div>
-                  <div className="w-7 h-7 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-amber-500 shadow-2xs hover:scale-105 transition-transform" title="Signal Intelligence">
-                    <Zap className="w-3.5 h-3.5" />
+                  <div className="w-5 h-5 rounded bg-white border border-slate-200 flex items-center justify-center text-amber-500 shadow-2xs" title="Signal Intelligence">
+                    <Zap className="w-3 h-3" />
                   </div>
-                  <div className="w-7 h-7 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-[#059669] shadow-2xs hover:scale-105 transition-transform" title="ICP Qualification">
-                    <Target className="w-3.5 h-3.5" />
+                  <div className="w-5 h-5 rounded bg-white border border-slate-200 flex items-center justify-center text-[#059669] shadow-2xs" title="ICP Qualification">
+                    <Target className="w-3 h-3" />
                   </div>
                 </div>
                 {/* Connecting Line with Arrow */}
-                <div className="flex items-center gap-1 text-[#059669]">
-                  <div className="h-0.5 w-8 bg-[#097391] rounded-full" />
-                  <ArrowRight className="w-3.5 h-3.5 text-[#059669] shrink-0" />
+                <div className="flex items-center gap-0.5 text-[#059669]">
+                  <div className="h-0.5 w-6 bg-[#097391] rounded-full" />
+                  <ArrowRight className="w-3 h-3 text-[#059669] shrink-0" />
                 </div>
               </div>
             </div>
 
             {/* STAGE 2 (CENTER): Enrich and prioritize contacts (Main Window Mockup) */}
-            <div className="flex-1 max-w-xl w-full">
+            <div className="w-full min-w-0">
               <div className="text-center xl:text-left mb-2">
                 <span className="text-xs font-extrabold text-[#1e293b] block">
                   Enrich and prioritize contacts
@@ -536,23 +891,23 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
               {/* Center Window Mockup with Teal Border */}
               <div className="bg-white rounded-2xl border-2 border-[#059669] shadow-lg overflow-hidden ring-4 ring-[#059669]/10">
                 {/* Window Header */}
-                <div className="bg-slate-50 px-3.5 py-2 border-b border-slate-200 flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <div className="w-2.5 h-2.5 rounded-full bg-red-400" />
-                    <div className="w-2.5 h-2.5 rounded-full bg-amber-400" />
-                    <div className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
-                    <span className="text-xs font-bold text-[#1e293b] ml-1.5 flex items-center gap-1">
-                      <Sparkles className="w-3.5 h-3.5 text-[#059669]" />
-                      <span>Prospect AI Engine</span>
+                <div className="bg-slate-50 px-3.5 py-2 border-b border-slate-200 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="w-2.5 h-2.5 rounded-full bg-red-400 shrink-0" />
+                    <div className="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0" />
+                    <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0" />
+                    <span className="text-xs font-bold text-[#1e293b] ml-1.5 flex items-center gap-1 truncate">
+                      <Sparkles className="w-3.5 h-3.5 text-[#059669] shrink-0" />
+                      <span className="truncate">Prospect AI Engine</span>
                     </span>
                   </div>
-                  <span className="text-[10px] font-bold text-[#059669] bg-[#059669]/10 px-2 py-0.5 rounded-md border border-[#059669]/20 whitespace-nowrap">
+                  <span className="text-[10px] font-bold text-[#059669] bg-[#059669]/10 px-2 py-0.5 rounded-md border border-[#059669]/20 whitespace-nowrap shrink-0">
                     Live ICP Engine
                   </span>
                 </div>
 
                 {/* Window Body */}
-                <div className="p-3.5 sm:p-4 flex flex-col gap-2.5">
+                <div className="p-3 sm:p-3.5 flex flex-col gap-2.5">
                   <div className="text-center sm:text-left">
                     <h5 className="text-xs sm:text-sm font-extrabold text-[#1e293b]">
                       Consolidate accounts and build list with ICP contacts
@@ -562,83 +917,91 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
                     </p>
                   </div>
 
-                  {/* Micro Table of Enriched Contacts (All column values strictly on 1 single line) */}
+                  {/* Micro Table of Enriched Contacts (Compact spacing fits container cleanly without desktop scrollbars) */}
                   <div className="overflow-x-auto rounded-xl border border-slate-200 bg-slate-50/50">
-                    <table className="w-full text-left text-xs">
+                    <table className="w-full text-left text-[11px]">
                       <thead>
-                        <tr className="border-b border-slate-200 bg-slate-100/70 text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">
-                          <th className="py-2 px-2.5 whitespace-nowrap">Contact</th>
-                          <th className="py-2 px-2.5 whitespace-nowrap">Company</th>
-                          <th className="py-2 px-2.5 whitespace-nowrap">Role</th>
-                          <th className="py-2 px-2.5 text-center whitespace-nowrap">ICP Match</th>
-                          <th className="py-2 px-2.5 text-right whitespace-nowrap">Intent Trigger</th>
+                        <tr className="border-b border-slate-200 bg-slate-100/70 text-[9.5px] font-extrabold text-slate-500 uppercase tracking-wider">
+                          <th className="py-2 px-2 whitespace-nowrap">Contact</th>
+                          <th className="py-2 px-2 whitespace-nowrap">Company</th>
+                          <th className="py-2 px-2 whitespace-nowrap">Role</th>
+                          <th className="py-2 px-1.5 text-center whitespace-nowrap">ICP Match</th>
+                          <th className="py-2 px-2 text-right whitespace-nowrap">Intent Trigger</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-200/70 bg-white">
                         <tr className="hover:bg-slate-50/80 transition-colors">
-                          <td className="py-2 px-2.5 font-bold text-[#1e293b] flex items-center gap-1.5 whitespace-nowrap">
-                            <span className="w-5 h-5 rounded-full bg-[#097391] text-white font-extrabold text-[9px] flex items-center justify-center shrink-0">ER</span>
-                            <span className="whitespace-nowrap">Elena Rostova</span>
+                          <td className="py-2 px-2 font-bold text-[#1e293b] whitespace-nowrap">
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-5 h-5 rounded-full bg-[#097391] text-white font-extrabold text-[9px] flex items-center justify-center shrink-0">ER</span>
+                              <span>Elena Rostova</span>
+                            </div>
                           </td>
-                          <td className="py-2 px-2.5 text-slate-700 font-semibold whitespace-nowrap">CloudNova Systems</td>
-                          <td className="py-2 px-2.5 text-slate-500 whitespace-nowrap">VP of RevOps</td>
-                          <td className="py-2 px-2.5 text-center whitespace-nowrap">
-                            <span className="text-[10px] font-extrabold text-[#059669] bg-[#059669]/10 px-2 py-0.5 rounded border border-[#059669]/20 whitespace-nowrap">
+                          <td className="py-2 px-2 text-slate-700 font-semibold whitespace-nowrap">CloudNova Systems</td>
+                          <td className="py-2 px-2 text-slate-500 whitespace-nowrap">VP of RevOps</td>
+                          <td className="py-2 px-1.5 text-center whitespace-nowrap">
+                            <span className="text-[10px] font-extrabold text-[#059669] bg-[#059669]/10 px-1.5 py-0.5 rounded border border-[#059669]/20 whitespace-nowrap">
                               98% ICP
                             </span>
                           </td>
-                          <td className="py-2 px-2.5 text-right font-semibold text-[#059669] text-[11px] whitespace-nowrap">
-                            🔥 Promoted (10m ago)
+                          <td className="py-2 px-2 text-right font-semibold text-[#059669] whitespace-nowrap">
+                            🔥 Promoted (10m)
                           </td>
                         </tr>
 
                         <tr className="hover:bg-slate-50/80 transition-colors">
-                          <td className="py-2 px-2.5 font-bold text-[#1e293b] flex items-center gap-1.5 whitespace-nowrap">
-                            <span className="w-5 h-5 rounded-full bg-[#2563eb] text-white font-extrabold text-[9px] flex items-center justify-center shrink-0">AP</span>
-                            <span className="whitespace-nowrap">Arthur Pendelton</span>
+                          <td className="py-2 px-2 font-bold text-[#1e293b] whitespace-nowrap">
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-5 h-5 rounded-full bg-[#2563eb] text-white font-extrabold text-[9px] flex items-center justify-center shrink-0">AP</span>
+                              <span>Arthur Pendelton</span>
+                            </div>
                           </td>
-                          <td className="py-2 px-2.5 text-slate-700 font-semibold whitespace-nowrap">Acme Corp</td>
-                          <td className="py-2 px-2.5 text-slate-500 whitespace-nowrap">Target Lead</td>
-                          <td className="py-2 px-2.5 text-center whitespace-nowrap">
-                            <span className="text-[10px] font-extrabold text-[#059669] bg-[#059669]/10 px-2 py-0.5 rounded border border-[#059669]/20 whitespace-nowrap">
+                          <td className="py-2 px-2 text-slate-700 font-semibold whitespace-nowrap">Acme Corp</td>
+                          <td className="py-2 px-2 text-slate-500 whitespace-nowrap">Target Lead</td>
+                          <td className="py-2 px-1.5 text-center whitespace-nowrap">
+                            <span className="text-[10px] font-extrabold text-[#059669] bg-[#059669]/10 px-1.5 py-0.5 rounded border border-[#059669]/20 whitespace-nowrap">
                               95% ICP
                             </span>
                           </td>
-                          <td className="py-2 px-2.5 text-right font-semibold text-amber-600 text-[11px] whitespace-nowrap">
+                          <td className="py-2 px-2 text-right font-semibold text-amber-600 whitespace-nowrap">
                             ⚡ $35M Series B
                           </td>
                         </tr>
 
                         <tr className="hover:bg-slate-50/80 transition-colors">
-                          <td className="py-2 px-2.5 font-bold text-[#1e293b] flex items-center gap-1.5 whitespace-nowrap">
-                            <span className="w-5 h-5 rounded-full bg-purple-600 text-white font-extrabold text-[9px] flex items-center justify-center shrink-0">SL</span>
-                            <span className="whitespace-nowrap">Sarah Lin</span>
+                          <td className="py-2 px-2 font-bold text-[#1e293b] whitespace-nowrap">
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-5 h-5 rounded-full bg-purple-600 text-white font-extrabold text-[9px] flex items-center justify-center shrink-0">SL</span>
+                              <span>Sarah Lin</span>
+                            </div>
                           </td>
-                          <td className="py-2 px-2.5 text-slate-700 font-semibold whitespace-nowrap">LogiFlow Logistics</td>
-                          <td className="py-2 px-2.5 text-slate-500 whitespace-nowrap">CIO</td>
-                          <td className="py-2 px-2.5 text-center whitespace-nowrap">
-                            <span className="text-[10px] font-extrabold text-[#059669] bg-[#059669]/10 px-2 py-0.5 rounded border border-[#059669]/20 whitespace-nowrap">
+                          <td className="py-2 px-2 text-slate-700 font-semibold whitespace-nowrap">LogiFlow Logistics</td>
+                          <td className="py-2 px-2 text-slate-500 whitespace-nowrap">CIO</td>
+                          <td className="py-2 px-1.5 text-center whitespace-nowrap">
+                            <span className="text-[10px] font-extrabold text-[#059669] bg-[#059669]/10 px-1.5 py-0.5 rounded border border-[#059669]/20 whitespace-nowrap">
                               92% ICP
                             </span>
                           </td>
-                          <td className="py-2 px-2.5 text-right font-semibold text-[#2563eb] text-[11px] whitespace-nowrap">
+                          <td className="py-2 px-2 text-right font-semibold text-[#2563eb] whitespace-nowrap">
                             💼 Tech Eval RFQ
                           </td>
                         </tr>
 
                         <tr className="hover:bg-slate-50/80 transition-colors">
-                          <td className="py-2 px-2.5 font-bold text-[#1e293b] flex items-center gap-1.5 whitespace-nowrap">
-                            <span className="w-5 h-5 rounded-full bg-[#1e293b] text-white font-extrabold text-[9px] flex items-center justify-center shrink-0">MV</span>
-                            <span className="whitespace-nowrap">Marcus Vance</span>
+                          <td className="py-2 px-2 font-bold text-[#1e293b] whitespace-nowrap">
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-5 h-5 rounded-full bg-[#1e293b] text-white font-extrabold text-[9px] flex items-center justify-center shrink-0">MV</span>
+                              <span>Marcus Vance</span>
+                            </div>
                           </td>
-                          <td className="py-2 px-2.5 text-slate-700 font-semibold whitespace-nowrap">DataScale IO</td>
-                          <td className="py-2 px-2.5 text-slate-500 whitespace-nowrap">Director Product</td>
-                          <td className="py-2 px-2.5 text-center whitespace-nowrap">
-                            <span className="text-[10px] font-extrabold text-[#059669] bg-[#059669]/10 px-2 py-0.5 rounded border border-[#059669]/20 whitespace-nowrap">
+                          <td className="py-2 px-2 text-slate-700 font-semibold whitespace-nowrap">DataScale IO</td>
+                          <td className="py-2 px-2 text-slate-500 whitespace-nowrap">Director Product</td>
+                          <td className="py-2 px-1.5 text-center whitespace-nowrap">
+                            <span className="text-[10px] font-extrabold text-[#059669] bg-[#059669]/10 px-1.5 py-0.5 rounded border border-[#059669]/20 whitespace-nowrap">
                               90% ICP
                             </span>
                           </td>
-                          <td className="py-2 px-2.5 text-right font-semibold text-slate-600 text-[11px] whitespace-nowrap">
+                          <td className="py-2 px-2 text-right font-semibold text-slate-600 whitespace-nowrap">
                             👥 Hiring 12 SDRs
                           </td>
                         </tr>
@@ -647,7 +1010,7 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
                   </div>
 
                   {/* Window Bottom Actions */}
-                  <div className="flex items-center justify-between pt-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                     <span className="text-[11px] text-slate-500 font-medium whitespace-nowrap">
                       Showing 4 of <strong>1,420 Enriched ICP Contacts</strong>
                     </span>
@@ -664,15 +1027,15 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
             </div>
 
             {/* CONNECTOR 2: Arrow leading into Action Cards */}
-            <div className="hidden xl:flex items-center justify-center px-1">
-              <div className="flex items-center gap-1 text-[#059669]">
-                <div className="h-0.5 w-6 bg-[#097391] rounded-full" />
-                <ArrowRight className="w-3.5 h-3.5 text-[#059669] shrink-0" />
+            <div className="hidden xl:flex items-center justify-center">
+              <div className="flex items-center gap-0.5 text-[#059669]">
+                <div className="h-0.5 w-3.5 2xl:w-5 bg-[#097391] rounded-full" />
+                <ArrowRight className="w-3 h-3 text-[#059669] shrink-0" />
               </div>
             </div>
 
             {/* STAGE 3 (RIGHT): Action Cards Stack */}
-            <div className="w-full xl:w-72 shrink-0 flex flex-col">
+            <div className="w-full min-w-0 flex flex-col">
               <div className="text-center xl:text-left mb-2">
                 <span className="text-xs font-extrabold text-[#1e293b] block">
                   Actionable Revenue Handoff
@@ -682,27 +1045,26 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
                 </span>
               </div>
 
-              {/* 3 Action Cards (Clickable Fan Carousel) */}
-              <div className="flex flex-col gap-3">
+              {/* 3 Action Cards (Clickable Fan Carousel - Sized to fit cleanly inside container) */}
+              <div className="flex flex-col gap-2.5">
                 {/* Card 1: Push event-related lead data / signals */}
                 <div
                   onClick={() => setActiveWorkflowCard(0)}
-                  className={`rounded-2xl p-4.5 border-2 border-teal-500 ring-2 ring-teal-500/20 shadow-md transition-all cursor-pointer ${
-                    activeWorkflowCard === 0
-                      ? "bg-white ring-teal-500/30 shadow-lg scale-102 z-10"
-                      : "bg-white hover:shadow-lg hover:scale-[1.01]"
-                  }`}
+                  className={`rounded-2xl p-3.5 border-2 border-teal-500 transition-all cursor-pointer ${activeWorkflowCard === 0
+                    ? "bg-white ring-2 ring-teal-500/35 shadow-lg z-10"
+                    : "bg-white ring-1 ring-teal-500/15 shadow-sm hover:shadow-md"
+                    }`}
                 >
-                  <div className="flex items-center gap-2 pb-2.5 border-b border-slate-100">
+                  <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
                     <SalesforceLogo className="w-4 h-4" />
                     <HubSpotLogo className="w-4 h-4" />
                     <span className="w-4 h-4 rounded-full bg-slate-900 text-white font-black text-[9px] flex items-center justify-center">P</span>
                     <SlackLogo className="w-4 h-4" />
                   </div>
-                  <h4 className="text-sm font-extrabold text-slate-900 mt-2.5 leading-snug">
+                  <h4 className="text-[13px] font-extrabold text-slate-900 mt-2 leading-snug">
                     Push event-related lead data/ signals to event attendees in your company
                   </h4>
-                  <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                  <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
                     Instantly notifies assigned account owners with verified mobile numbers and LinkedIn URLs.
                   </p>
                 </div>
@@ -710,21 +1072,20 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
                 {/* Card 2: Send job change alerts for AEs/CSMs */}
                 <div
                   onClick={() => setActiveWorkflowCard(1)}
-                  className={`rounded-2xl p-4.5 border-2 border-teal-500 ring-2 ring-teal-500/20 shadow-md transition-all cursor-pointer ${
-                    activeWorkflowCard === 1
-                      ? "bg-white ring-teal-500/30 shadow-lg scale-102 z-10"
-                      : "bg-white hover:shadow-lg hover:scale-[1.01]"
-                  }`}
+                  className={`rounded-2xl p-3.5 border-2 border-teal-500 transition-all cursor-pointer ${activeWorkflowCard === 1
+                    ? "bg-white ring-2 ring-teal-500/35 shadow-lg z-10"
+                    : "bg-white ring-1 ring-teal-500/15 shadow-sm hover:shadow-md"
+                    }`}
                 >
-                  <div className="flex items-center gap-2 pb-2.5 border-b border-slate-100">
+                  <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
                     <SalesforceLogo className="w-4 h-4" />
                     <HubSpotLogo className="w-4 h-4" />
                     <span className="w-4 h-4 rounded-full bg-slate-900 text-white font-black text-[9px] flex items-center justify-center">P</span>
                   </div>
-                  <h4 className="text-sm font-extrabold text-slate-900 mt-2.5 leading-snug">
+                  <h4 className="text-[13px] font-extrabold text-slate-900 mt-2 leading-snug">
                     Send job change alerts for AEs/ CSMs to follow up
                   </h4>
-                  <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                  <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
                     Monitors former champions joining target accounts to accelerate warm intro opportunities.
                   </p>
                 </div>
@@ -732,21 +1093,20 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
                 {/* Card 3: Send audience list and contacts for marketing campaigns */}
                 <div
                   onClick={() => setActiveWorkflowCard(2)}
-                  className={`rounded-2xl p-4.5 border-2 border-teal-500 ring-2 ring-teal-500/20 shadow-md transition-all cursor-pointer ${
-                    activeWorkflowCard === 2
-                      ? "bg-white ring-teal-500/30 shadow-lg scale-102 z-10"
-                      : "bg-white hover:shadow-lg hover:scale-[1.01]"
-                  }`}
+                  className={`rounded-2xl p-3.5 border-2 border-teal-500 transition-all cursor-pointer ${activeWorkflowCard === 2
+                    ? "bg-white ring-2 ring-teal-500/35 shadow-lg z-10"
+                    : "bg-white ring-1 ring-teal-500/15 shadow-sm hover:shadow-md"
+                    }`}
                 >
-                  <div className="flex items-center gap-2 pb-2.5 border-b border-slate-100">
+                  <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
                     <SalesforceLogo className="w-4 h-4" />
                     <HubSpotLogo className="w-4 h-4" />
                     <span className="w-4 h-4 rounded-full bg-slate-900 text-white font-black text-[9px] flex items-center justify-center">P</span>
                   </div>
-                  <h4 className="text-sm font-extrabold text-slate-900 mt-2.5 leading-snug">
+                  <h4 className="text-[13px] font-extrabold text-slate-900 mt-2 leading-snug">
                     Send audience list and contacts for marketing &amp; SDR campaigns
                   </h4>
-                  <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                  <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
                     Deploys high-converting multi-angle AI Scribe pitches directly into your outbound cadence.
                   </p>
                 </div>
@@ -793,11 +1153,10 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
 
             {/* Step 1 */}
             <div
-              className={`relative rounded-3xl p-7 sm:p-8 border-2 transition-all duration-700 flex flex-col justify-between overflow-hidden ${
-                activeStep === 1
-                  ? "bg-gradient-to-b from-teal-50 via-white to-teal-50/50 border-teal-500 ring-4 ring-teal-500/20 shadow-xl shadow-teal-600/15 scale-[1.02] z-10"
-                  : "bg-white/95 border-teal-300/80 shadow-sm hover:border-teal-400 hover:shadow-md"
-              }`}
+              className={`relative rounded-3xl p-7 sm:p-8 border-2 transition-all duration-700 flex flex-col justify-between overflow-hidden ${activeStep === 1
+                ? "bg-gradient-to-b from-teal-50 via-white to-teal-50/50 border-teal-500 ring-4 ring-teal-500/20 shadow-xl shadow-teal-600/15 scale-[1.02] z-10"
+                : "bg-white/95 border-teal-300/80 shadow-sm hover:border-teal-400 hover:shadow-md"
+                }`}
             >
               {/* Progress Line on active reveal */}
               {activeStep === 1 && (
@@ -845,14 +1204,13 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
 
             {/* Step 2 */}
             <div
-              className={`relative rounded-3xl p-7 sm:p-8 border-2 transition-all duration-700 flex flex-col justify-between overflow-hidden ${
-                revealedCount >= 2
-                  ? "opacity-100 translate-y-0 scale-100 " +
-                    (activeStep === 2
-                      ? "bg-gradient-to-b from-teal-50 via-white to-teal-50/50 border-teal-500 ring-4 ring-teal-500/20 shadow-xl shadow-teal-600/15 scale-[1.02] z-10"
-                      : "bg-white/95 border-teal-300/80 shadow-sm hover:border-teal-400 hover:shadow-md")
-                  : "opacity-0 translate-y-8 scale-90 pointer-events-none invisible md:visible"
-              }`}
+              className={`relative rounded-3xl p-7 sm:p-8 border-2 transition-all duration-700 flex flex-col justify-between overflow-hidden ${revealedCount >= 2
+                ? "opacity-100 translate-y-0 scale-100 " +
+                (activeStep === 2
+                  ? "bg-gradient-to-b from-teal-50 via-white to-teal-50/50 border-teal-500 ring-4 ring-teal-500/20 shadow-xl shadow-teal-600/15 scale-[1.02] z-10"
+                  : "bg-white/95 border-teal-300/80 shadow-sm hover:border-teal-400 hover:shadow-md")
+                : "opacity-0 translate-y-8 scale-90 pointer-events-none invisible md:visible"
+                }`}
             >
               {/* Progress Line on active reveal */}
               {activeStep === 2 && (
@@ -900,14 +1258,13 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
 
             {/* Step 3 */}
             <div
-              className={`relative rounded-3xl p-7 sm:p-8 border-2 transition-all duration-700 flex flex-col justify-between overflow-hidden ${
-                revealedCount >= 3
-                  ? "opacity-100 translate-y-0 scale-100 " +
-                    (activeStep === 3
-                      ? "bg-gradient-to-b from-teal-50 via-white to-teal-50/50 border-teal-500 ring-4 ring-teal-500/20 shadow-xl shadow-teal-600/15 scale-[1.02] z-10"
-                      : "bg-white/95 border-teal-300/80 shadow-sm hover:border-teal-400 hover:shadow-md")
-                  : "opacity-0 translate-y-8 scale-90 pointer-events-none invisible md:visible"
-              }`}
+              className={`relative rounded-3xl p-7 sm:p-8 border-2 transition-all duration-700 flex flex-col justify-between overflow-hidden ${revealedCount >= 3
+                ? "opacity-100 translate-y-0 scale-100 " +
+                (activeStep === 3
+                  ? "bg-gradient-to-b from-teal-50 via-white to-teal-50/50 border-teal-500 ring-4 ring-teal-500/20 shadow-xl shadow-teal-600/15 scale-[1.02] z-10"
+                  : "bg-white/95 border-teal-300/80 shadow-sm hover:border-teal-400 hover:shadow-md")
+                : "opacity-0 translate-y-8 scale-90 pointer-events-none invisible md:visible"
+                }`}
             >
               {/* Progress Line on active reveal */}
               {activeStep === 3 && (
