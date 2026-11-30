@@ -1,16 +1,21 @@
+import { eq } from "drizzle-orm";
+import { getDb } from "../../db/index.js";
+import {
+  prospects as prospectsTable,
+  marketingStageLeads
+} from "../../db/schema.js";
 import { ProspectService } from "./prospectService.js";
 
 export class EnrichmentService {
   /**
-   * Run waterfall verification on a single prospect
+   * Run waterfall verification on a single prospect & persist unlock in PostgreSQL
    */
-  static enrichProspect(prospectId, requestedFields = ["work_email", "phone"]) {
-    const rawProspect = ProspectService.getRawProspectById(prospectId);
+  static async enrichProspect(prospectId, requestedFields = ["work_email", "phone"]) {
+    const rawProspect = await ProspectService.getRawProspectById(prospectId);
     if (!rawProspect) {
       return { success: false, error: `Prospect with ID ${prospectId} not found.` };
     }
 
-    // Simulate waterfall verification latency steps
     const waterfallSteps = [
       {
         step: 1,
@@ -35,8 +40,28 @@ export class EnrichmentService {
       }
     ];
 
-    // Mark as unlocked in the persistent store
-    rawProspect.contact.isUnlocked = true;
+    const now = new Date();
+    const db = getDb();
+
+    await db
+      .update(prospectsTable)
+      .set({
+        isUnlocked: true,
+        enrichedAt: now,
+        updatedAt: now
+      })
+      .where(eq(prospectsTable.id, prospectId));
+
+    // Also unlock any linked Marketing Stage lead card
+    await db
+      .update(marketingStageLeads)
+      .set({
+        isUnlocked: true,
+        email: rawProspect.contact.workEmail,
+        phone: rawProspect.contact.phone,
+        updatedAt: now
+      })
+      .where(eq(marketingStageLeads.prospectId, prospectId));
 
     return {
       success: true,
@@ -62,7 +87,7 @@ export class EnrichmentService {
           }
         },
         waterfallAudit: waterfallSteps,
-        enrichedAt: new Date().toISOString()
+        enrichedAt: now.toISOString()
       }
     };
   }
@@ -70,12 +95,12 @@ export class EnrichmentService {
   /**
    * Batch enrich multiple prospects ("Unlock All" feature)
    */
-  static batchEnrich(prospectIds = []) {
+  static async batchEnrich(prospectIds = []) {
     const results = [];
     const errors = [];
 
     for (const id of prospectIds) {
-      const res = this.enrichProspect(id);
+      const res = await this.enrichProspect(id);
       if (res.success) {
         results.push(res.data);
       } else {

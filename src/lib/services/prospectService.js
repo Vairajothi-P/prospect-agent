@@ -1,4 +1,7 @@
-import { prospectStore } from "../data/prospectsData.js";
+import { asc, eq } from "drizzle-orm";
+import { getDb } from "../../db/index.js";
+import { prospects as prospectsTable, buyingSignals as buyingSignalsTable } from "../../db/schema.js";
+import { ensureDatabaseSeeded } from "../../db/seed.js";
 
 const INDUSTRY_ALIASES = {
   "textiles": ["textiles", "textile", "apparel", "garment", "garments", "fashion", "fabric"],
@@ -373,9 +376,92 @@ export class ProspectService {
   }
 
   /**
+   * Map DB row + signals to Prospect DTO expected across API & UI
+   */
+  static rowToProspect(row, signals = []) {
+    return {
+      id: row.id,
+      firstName: row.firstName,
+      lastName: row.lastName,
+      fullName: row.fullName,
+      title: row.title,
+      seniority: row.seniority,
+      department: row.department,
+      city: row.city,
+      location: row.location,
+      country: row.country,
+      linkedinUrl: row.linkedinUrl,
+      bio: row.bio,
+      leadSource: row.leadSource,
+      intentSignal: row.intentSignal,
+      status: row.status,
+      company: {
+        id: row.companyId || row.id,
+        name: row.companyName,
+        domain: row.companyDomain,
+        website: row.companyWebsite,
+        industry: row.companyIndustry,
+        size: row.companySize,
+        headcount: row.companyHeadcount,
+        annualRevenue: null,
+        headquarters: row.companyHeadquarters,
+        techStack: Array.isArray(row.techStack) ? row.techStack : [],
+        funding: row.funding || null
+      },
+      contact: {
+        workEmail: row.workEmail,
+        emailStatus: row.emailStatus,
+        deliverabilityScore: row.deliverabilityScore,
+        phone: row.phone,
+        phoneType: row.phoneType,
+        phoneStatus: row.phoneStatus,
+        isUnlocked: Boolean(row.isUnlocked)
+      },
+      signals: signals.map(s => ({
+        id: s.id,
+        type: s.type,
+        title: s.title,
+        description: s.description,
+        date: s.signalDate,
+        weight: s.weight
+      })),
+      crmStatus: {
+        isSynced: Boolean(row.isSynced),
+        syncedLeadId: row.syncedLeadId || null,
+        syncedAt: row.syncedAt ? new Date(row.syncedAt).toISOString() : null
+      }
+    };
+  }
+
+  /**
+   * Load all prospects & buying signals from Supabase PostgreSQL
+   */
+  static async loadAllProspectsFromDb() {
+    await ensureDatabaseSeeded();
+    const db = getDb();
+
+    const [prospectRows, signalRows] = await Promise.all([
+      db.select().from(prospectsTable).orderBy(asc(prospectsTable.id)),
+      db.select().from(buyingSignalsTable)
+    ]);
+
+    const signalsByProspect = new Map();
+    for (const sig of signalRows) {
+      if (!signalsByProspect.has(sig.prospectId)) {
+        signalsByProspect.set(sig.prospectId, []);
+      }
+      signalsByProspect.get(sig.prospectId).push(sig);
+    }
+
+    return prospectRows.map(row =>
+      this.rowToProspect(row, signalsByProspect.get(row.id) || [])
+    );
+  }
+
+  /**
    * Search prospects with multi-parameter filtering + Excel ICP matching
    */
-  static searchProspects(params = {}) {
+  static async searchProspects(params = {}) {
     const {
       query = "",
       job_titles = [],
@@ -393,7 +479,7 @@ export class ProspectService {
       icp_context = null // { companyName, description, productName, category, targetIndustries, targetRoles, targetLocations, targetCustomerTypes }
     } = params;
 
-    let filtered = [...prospectStore];
+    let filtered = await this.loadAllProspectsFromDb();
 
     // Filter and score Excel prospects against company details & product details
     if (icp_context) {
@@ -575,17 +661,31 @@ export class ProspectService {
   /**
    * Find prospect by ID
    */
-  static getProspectById(id) {
-    const prospect = prospectStore.find(p => p.id === id);
-    if (!prospect) return null;
-    return this.sanitizeProspect(prospect);
+  static async getProspectById(id) {
+    const raw = await this.getRawProspectById(id);
+    if (!raw) return null;
+    return this.sanitizeProspect(raw);
   }
 
   /**
    * Get raw prospect object (for internal services like enrichment)
    */
-  static getRawProspectById(id) {
-    return prospectStore.find(p => p.id === id) || null;
+  static async getRawProspectById(id) {
+    await ensureDatabaseSeeded();
+    const db = getDb();
+    const [row] = await db
+      .select()
+      .from(prospectsTable)
+      .where(eq(prospectsTable.id, id))
+      .limit(1);
+    if (!row) return null;
+
+    const sigs = await db
+      .select()
+      .from(buyingSignalsTable)
+      .where(eq(buyingSignalsTable.prospectId, id));
+
+    return this.rowToProspect(row, sigs);
   }
 
   /**

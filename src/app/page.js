@@ -49,30 +49,7 @@ import {
   ChevronDown
 } from "lucide-react";
 import LandingPage from "../components/LandingPage";
-import MarketingStageBoard, { pushProspectToMarketingNewLeads } from "../components/MarketingStageBoard";
-
-const SYNCED_IDS_STORAGE_KEY = "pibi_crm_synced_ids_v1";
-
-function getStoredSyncedIds() {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = localStorage.getItem(SYNCED_IDS_STORAGE_KEY);
-    const parsed = JSON.parse(raw || "[]");
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (_) {
-    return [];
-  }
-}
-
-function addStoredSyncedId(id) {
-  if (typeof window === "undefined" || !id) return;
-  try {
-    const current = getStoredSyncedIds();
-    if (!current.includes(id)) {
-      localStorage.setItem(SYNCED_IDS_STORAGE_KEY, JSON.stringify([...current, id]));
-    }
-  } catch (_) {}
-}
+import MarketingStageBoard from "../components/MarketingStageBoard";
 
 // Inline LinkedIn Icon SVG
 function LinkedInIcon(props) {
@@ -179,25 +156,39 @@ export default function ProspectingHubDashboard() {
     targetRoles: ["VP of Revenue Operations"]
   };
 
+  const persistActiveProductIds = async (nextIds) => {
+    try {
+      await fetch("/api/v1/products", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ activeProductIds: nextIds })
+      });
+    } catch (err) {
+      console.error("Failed to persist active product selection:", err);
+    }
+  };
+
   const handleToggleProductSelection = (prodId) => {
-    setActiveProductIds(prev => {
-      if (prev.includes(prodId)) {
-        if (prev.length === 1) {
-          return prev; // Maintain at least 1 selected product
-        }
-        return prev.filter(id => id !== prodId);
-      } else {
-        return [...prev, prodId];
+    let nextIds;
+    if (activeProductIds.includes(prodId)) {
+      if (activeProductIds.length === 1) {
+        return; // Maintain at least 1 selected product
       }
-    });
+      nextIds = activeProductIds.filter(id => id !== prodId);
+    } else {
+      nextIds = [...activeProductIds, prodId];
+    }
+    setActiveProductIds(nextIds);
+    persistActiveProductIds(nextIds);
   };
 
   const handleSelectAllProducts = () => {
-    if (activeProductIds.length === products.length) {
-      setActiveProductIds([products[0].id]);
-    } else {
-      setActiveProductIds(products.map(p => p.id));
-    }
+    if (products.length === 0) return;
+    const nextIds = activeProductIds.length === products.length
+      ? [products[0].id]
+      : products.map(p => p.id);
+    setActiveProductIds(nextIds);
+    persistActiveProductIds(nextIds);
   };
 
   // Company Profile 3 Target Criteria State & Handlers
@@ -380,6 +371,33 @@ export default function ProspectingHubDashboard() {
 
   const API_KEY = "phub_live_sec_9942a1b7e";
 
+  // Load persisted Company Profile & Products from PostgreSQL on mount
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/v1/company", { cache: "no-store" });
+        const data = await res.json();
+        if (!cancelled && data.success) {
+          if (data.companyProfile) {
+            setCompanyProfile(data.companyProfile);
+          }
+          if (Array.isArray(data.products) && data.products.length > 0) {
+            setProducts(data.products);
+          }
+          if (Array.isArray(data.activeProductIds) && data.activeProductIds.length > 0) {
+            setActiveProductIds(data.activeProductIds);
+          }
+        }
+      } catch (err) {
+        console.error("Failed to load company profile from database:", err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Fetch prospects filtered by company ICP profile & active products
   useEffect(() => {
     fetchProspects();
@@ -443,13 +461,7 @@ export default function ProspectingHubDashboard() {
       });
       const data = await res.json();
       if (data.success) {
-        const syncedSet = new Set(getStoredSyncedIds());
-        const merged = (data.prospects || []).map(p =>
-          syncedSet.has(p.id)
-            ? { ...p, crmStatus: { ...p.crmStatus, isSynced: true } }
-            : p
-        );
-        setProspects(merged);
+        setProspects(data.prospects || []);
       }
     } catch (err) {
       console.error("Failed to fetch prospects:", err);
@@ -487,8 +499,24 @@ export default function ProspectingHubDashboard() {
   };
 
   // Submit Company Profile and transition to Prospect AI Hub
-  const handleSaveAndLaunchHub = (e) => {
+  const handleSaveAndLaunchHub = async (e) => {
     e?.preventDefault();
+    try {
+      const res = await fetch("/api/v1/company", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          companyProfile,
+          activeProductIds
+        })
+      });
+      const data = await res.json();
+      if (data.success && data.companyProfile) {
+        setCompanyProfile(data.companyProfile);
+      }
+    } catch (err) {
+      console.error("Failed to persist company profile:", err);
+    }
     setFormSaved(true);
     fetchProspects();
     setCurrentView("prospect_hub");
@@ -522,60 +550,89 @@ export default function ProspectingHubDashboard() {
     setShowProductModal(true);
   };
 
-  const handleSaveProduct = (e) => {
+  const handleSaveProduct = async (e) => {
     e?.preventDefault();
     if (!productForm.name.trim()) return;
 
-    if (editingProductId) {
-      setProducts(prev => prev.map(p => p.id === editingProductId ? {
-        ...p,
-        name: productForm.name.trim(),
-        category: productForm.category.trim() || "B2B Solution",
-        description: productForm.description.trim(),
-        targetIndustries: productForm.targetIndustries.length > 0 ? productForm.targetIndustries : ["Software & SaaS"],
-        targetRoles: productForm.targetRoles.length > 0 ? productForm.targetRoles : ["VP of Revenue Operations"]
-      } : p));
-    } else {
-      const newProd = {
-        id: `prod_${Date.now()}`,
-        name: productForm.name.trim(),
-        category: productForm.category.trim() || "B2B Solution",
-        description: productForm.description.trim(),
-        targetIndustries: productForm.targetIndustries.length > 0 ? productForm.targetIndustries : ["Software & SaaS"],
-        targetRoles: productForm.targetRoles.length > 0 ? productForm.targetRoles : ["VP of Revenue Operations"]
-      };
-      setProducts(prev => [...prev, newProd]);
-      setActiveProductIds(prev => [...prev, newProd.id]);
+    const payload = {
+      name: productForm.name.trim(),
+      category: productForm.category.trim() || "B2B Solution",
+      description: productForm.description.trim(),
+      targetIndustries: productForm.targetIndustries.length > 0 ? productForm.targetIndustries : ["Software & SaaS"],
+      targetRoles: productForm.targetRoles.length > 0 ? productForm.targetRoles : ["VP of Revenue Operations"]
+    };
+
+    try {
+      if (editingProductId) {
+        const res = await fetch("/api/v1/products", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: editingProductId, ...payload })
+        });
+        const data = await res.json();
+        if (data.success && Array.isArray(data.products)) {
+          setProducts(data.products);
+          if (Array.isArray(data.activeProductIds)) {
+            setActiveProductIds(data.activeProductIds);
+          }
+        }
+      } else {
+        const res = await fetch("/api/v1/products", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: `prod_${Date.now()}`, ...payload, isActive: true })
+        });
+        const data = await res.json();
+        if (data.success && Array.isArray(data.products)) {
+          setProducts(data.products);
+          if (Array.isArray(data.activeProductIds)) {
+            setActiveProductIds(data.activeProductIds);
+          }
+        }
+      }
+      setShowProductModal(false);
+    } catch (err) {
+      console.error("Failed to save product:", err);
     }
-    setShowProductModal(false);
   };
 
-  const handleDeleteProduct = (prodId) => {
+  const handleDeleteProduct = async (prodId) => {
     if (products.length <= 1) {
       alert("A company must have at least one product or service listed.");
       return;
     }
-    setProducts(prev => prev.filter(p => p.id !== prodId));
-    setActiveProductIds(prev => {
-      const next = prev.filter(id => id !== prodId);
-      if (next.length > 0) return next;
-      const remaining = products.filter(p => p.id !== prodId);
-      return remaining.length > 0 ? [remaining[0].id] : [];
-    });
+    try {
+      const res = await fetch(`/api/v1/products?id=${encodeURIComponent(prodId)}`, {
+        method: "DELETE"
+      });
+      const data = await res.json();
+      if (data.success && Array.isArray(data.products)) {
+        setProducts(data.products);
+        if (Array.isArray(data.activeProductIds)) {
+          setActiveProductIds(data.activeProductIds);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to delete product:", err);
+    }
   };
 
   // Quick preset loader
-  const handleLoadPreset = (type) => {
+  const handleLoadPreset = async (type) => {
+    let nextProfile = null;
+    let nextProducts = null;
+    let nextActiveIds = null;
+
     if (type === "saas") {
-      setCompanyProfile({
+      nextProfile = {
         name: "Smart CRM (PiBi)",
         description: "AI-driven CRM and Sales Acceleration platform that automates 80% of sales data entry and pipeline tracking for SaaS teams.",
         website: "https://smartcrm.pibi.io",
         targetIndustries: ["Software & SaaS", "Financial Services & FinTech", "Artificial Intelligence"],
         targetLocations: ["North America (US & Canada)", "EMEA / Europe", "Global / Worldwide"],
         targetCustomerTypes: ["B2B SaaS / Tech Companies", "Mid-Market (50-500 employees)", "Enterprise (1,000+ employees)"]
-      });
-      setProducts([
+      };
+      nextProducts = [
         {
           id: "prod_saas_1",
           name: "Smart Pipeline Automation",
@@ -592,18 +649,18 @@ export default function ProspectingHubDashboard() {
           targetIndustries: ["Software & SaaS", "Artificial Intelligence"],
           targetRoles: ["Head of Global Sales", "Director of Demand Generation"]
         }
-      ]);
-      setActiveProductIds(["prod_saas_1", "prod_saas_2"]);
+      ];
+      nextActiveIds = ["prod_saas_1", "prod_saas_2"];
     } else if (type === "fintech") {
-      setCompanyProfile({
+      nextProfile = {
         name: "FinPulse Engine",
         description: "Enterprise billing, automated reconciliations, and cross-border payment rails for modern financial technology scaleups.",
         website: "https://finpulse.co.uk",
         targetIndustries: ["Financial Services & FinTech", "Software & SaaS"],
         targetLocations: ["United Kingdom", "EMEA / Europe", "North America (US & Canada)"],
         targetCustomerTypes: ["B2B SaaS / Tech Companies", "Enterprise (1,000+ employees)", "Growth Startups (Series A-C)"]
-      });
-      setProducts([
+      };
+      nextProducts = [
         {
           id: "prod_fin_1",
           name: "Global Ledger & Payment Rails",
@@ -612,8 +669,36 @@ export default function ProspectingHubDashboard() {
           targetIndustries: ["Financial Services & FinTech", "Software & SaaS"],
           targetRoles: ["Chief Information Officer", "Head of Global Sales", "Director of Product Management"]
         }
-      ]);
-      setActiveProductIds(["prod_fin_1"]);
+      ];
+      nextActiveIds = ["prod_fin_1"];
+    }
+
+    if (!nextProfile || !nextProducts) return;
+
+    setCompanyProfile(nextProfile);
+    setProducts(nextProducts);
+    setActiveProductIds(nextActiveIds);
+
+    try {
+      const res = await fetch("/api/v1/company", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          companyProfile: nextProfile,
+          products: nextProducts,
+          activeProductIds: nextActiveIds
+        })
+      });
+      const data = await res.json();
+      if (data.success) {
+        if (data.companyProfile) setCompanyProfile(data.companyProfile);
+        if (Array.isArray(data.products) && data.products.length > 0) setProducts(data.products);
+        if (Array.isArray(data.activeProductIds) && data.activeProductIds.length > 0) {
+          setActiveProductIds(data.activeProductIds);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to save preset to database:", err);
     }
   };
 
@@ -714,8 +799,6 @@ export default function ProspectingHubDashboard() {
       });
       const data = await res.json();
       if (data.success) {
-        addStoredSyncedId(prospect.id);
-        pushProspectToMarketingNewLeads(prospect, prospects);
         setProspects(prev =>
           prev.map(p =>
             p.id === prospect.id
@@ -1184,7 +1267,7 @@ export default function ProspectingHubDashboard() {
       {/* MODAL 4: ADD / EDIT PRODUCT MODAL (PURE WHITE THEME) */}
       {showProductModal && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl flex flex-col gap-5 border my-auto bg-white border-slate-200 text-slate-900 animate-in fade-in zoom-in-95 duration-150">
+          <div className="rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl flex flex-col gap-5 border my-auto bg-white border-slate-200 text-slate-900 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center">
@@ -1255,10 +1338,10 @@ export default function ProspectingHubDashboard() {
 
               {/* Target Buyer Industries */}
               <div>
-                <label className="font-bold text-slate-800 block mb-1.5">
+                <label className="font-bold text-slate-800 block mb-2">
                   Target Buyer Industries (ICP Focus)
                 </label>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {ALL_ICP_INDUSTRIES.map(ind => {
                     const isSel = productForm.targetIndustries.includes(ind);
                     return (
@@ -1271,12 +1354,13 @@ export default function ProspectingHubDashboard() {
                             : [...productForm.targetIndustries, ind];
                           setProductForm({ ...productForm, targetIndustries: next });
                         }}
-                        className={`px-2.5 py-1 rounded-md text-xs font-semibold border transition-all cursor-pointer ${isSel
+                        className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer text-left ${isSel
                           ? "bg-teal-600 text-white border-teal-700 font-bold shadow-2xs"
                           : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 hover:border-slate-300"
                           }`}
                       >
-                        {isSel ? "✓ " : "+ "}{ind}
+                        <span className="shrink-0 font-bold">{isSel ? "✓" : "+"}</span>
+                        <span className="truncate">{ind}</span>
                       </button>
                     );
                   })}
@@ -1285,10 +1369,10 @@ export default function ProspectingHubDashboard() {
 
               {/* Target Buyer Personas / Roles */}
               <div>
-                <label className="font-bold text-slate-800 block mb-1.5">
+                <label className="font-bold text-slate-800 block mb-2">
                   Target Buyer Roles &amp; Personas
                 </label>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {ALL_ICP_ROLES.map(role => {
                     const isSel = productForm.targetRoles.includes(role);
                     return (
@@ -1301,12 +1385,13 @@ export default function ProspectingHubDashboard() {
                             : [...productForm.targetRoles, role];
                           setProductForm({ ...productForm, targetRoles: next });
                         }}
-                        className={`px-2.5 py-1 rounded-md text-xs font-semibold border transition-all cursor-pointer ${isSel
+                        className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer text-left ${isSel
                           ? "bg-teal-600 text-white border-teal-700 font-bold shadow-2xs"
                           : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 hover:border-slate-300"
                           }`}
                       >
-                        {isSel ? "✓ " : "+ "}{role}
+                        <span className="shrink-0 font-bold">{isSel ? "✓" : "+"}</span>
+                        <span className="truncate">{role}</span>
                       </button>
                     );
                   })}

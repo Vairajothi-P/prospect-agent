@@ -15,7 +15,7 @@ export async function GET(request) {
     const company_id = searchParams.get("company_id");
     const limit = searchParams.get("limit");
 
-    const result = SignalService.getSignals({
+    const result = await SignalService.getSignals({
       type,
       weight,
       company_id,

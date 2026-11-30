@@ -8,14 +8,12 @@ import {
   Building2,
   Phone,
   Mail,
-  ChevronLeft,
   ChevronRight,
   Search,
   Plus,
   X,
   Check,
   ArrowRight,
-  ArrowLeft,
   Clock,
   RefreshCw,
   Users,
@@ -71,172 +69,38 @@ const STAGES = [
   }
 ];
 
-const STORAGE_KEY = "pibi_marketing_stage_items_v2";
-
-function mapProspectToStageItem(prospect, stageId) {
-  return {
-    id: prospect.id,
-    fullName: prospect.fullName || `${prospect.firstName || ""} ${prospect.lastName || ""}`.trim() || "Unknown Lead",
-    title: prospect.title || "Decision Maker",
-    companyName: prospect.company?.name || "Unknown Company",
-    industry: prospect.company?.industry || "",
-    leadSource: prospect.leadSource || "PiBi Prospect AI",
-    phone: prospect.contact?.phone || "Not available",
-    email: prospect.contact?.workEmail || "",
-    isUnlocked: Boolean(prospect.contact?.isUnlocked),
-    icpScore: prospect.icpScore || 85,
-    stage: stageId,
-    note: "",
-    quoteAmount: "",
-    callbackAt: "",
-    updatedAt: new Date().toISOString(),
-    history: []
-  };
-}
-
-function seedItemsFromProspects(prospects = []) {
-  if (!Array.isArray(prospects) || prospects.length === 0) return [];
-
-  const newLeads = prospects.filter(p => p.status === "New").slice(0, 8);
-  const callbackLeads = prospects.filter(p => p.status === "Contacted").slice(0, 5);
-  const interestLeads = prospects.filter(p => p.status === "Replied").slice(0, 3);
-  const pricingLeads = prospects.filter(p => p.status === "Meeting Booked").slice(0, 2);
-
-  const usedIds = new Set();
-  const seeded = [];
-
-  for (const p of newLeads) {
-    if (!usedIds.has(p.id)) {
-      usedIds.add(p.id);
-      seeded.push(mapProspectToStageItem(p, "new_leads"));
-    }
-  }
-  for (const p of callbackLeads) {
-    if (!usedIds.has(p.id)) {
-      usedIds.add(p.id);
-      seeded.push(mapProspectToStageItem(p, "callback"));
-    }
-  }
-  for (const p of interestLeads) {
-    if (!usedIds.has(p.id)) {
-      usedIds.add(p.id);
-      seeded.push(mapProspectToStageItem(p, "interest"));
-    }
-  }
-  for (const p of pricingLeads) {
-    if (!usedIds.has(p.id)) {
-      usedIds.add(p.id);
-      seeded.push(mapProspectToStageItem(p, "pricing"));
-    }
-  }
-
-  // Fallback if statuses didn't match above buckets
-  if (seeded.length === 0) {
-    prospects.slice(0, 8).forEach((p, idx) => {
-      const stageId = idx < 3 ? "new_leads" : idx < 5 ? "callback" : idx < 7 ? "interest" : "pricing";
-      seeded.push(mapProspectToStageItem(p, stageId));
-    });
-  }
-
-  return seeded;
-}
-
-export function pushProspectToMarketingNewLeads(prospect, allProspects = []) {
-  if (!prospect || typeof window === "undefined") return;
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    let current = null;
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        current = parsed;
-      }
-    }
-    if (!current) {
-      current = seedItemsFromProspects(allProspects);
-    }
-
-    const existingIdx = current.findIndex(item => item.id === prospect.id);
-    let updated;
-
-    if (existingIdx !== -1) {
-      const existing = current[existingIdx];
-      // If untouched auto-seeded card is in another stage, move it to New Leads;
-      // if already manually tracked with history, keep its tracked history & details
-      if (existing.stage !== "new_leads" && (!existing.history || existing.history.length === 0)) {
-        const movedItem = {
-          ...existing,
-          stage: "new_leads",
-          phone: prospect.contact?.phone || existing.phone,
-          email: prospect.contact?.workEmail || existing.email,
-          isUnlocked: Boolean(prospect.contact?.isUnlocked),
-          updatedAt: new Date().toISOString()
-        };
-        updated = [movedItem, ...current.filter((_, idx) => idx !== existingIdx)];
-      } else {
-        updated = current.map((item, idx) =>
-          idx === existingIdx
-            ? {
-              ...item,
-              phone: prospect.contact?.phone || item.phone,
-              email: prospect.contact?.workEmail || item.email,
-              isUnlocked: Boolean(prospect.contact?.isUnlocked)
-            }
-            : item
-        );
-      }
-    } else {
-      const newItem = mapProspectToStageItem(prospect, "new_leads");
-      updated = [newItem, ...current];
-    }
-
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-  } catch (_) { }
-}
-
 export default function MarketingStageBoard({
   prospects = [],
   isDarkMode = false,
   onEnrich
 }) {
-  const [savedItems, setSavedItems] = useState(() => {
-    if (typeof window === "undefined") return null;
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
-        }
-      }
-    } catch (_) { }
-    return null;
-  });
+  const [dbItems, setDbItems] = useState([]);
+  const [loadingLeads, setLoadingLeads] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
-  const [collapsedStages, setCollapsedStages] = useState({});
   const [draggedItemId, setDraggedItemId] = useState(null);
   const [dragOverStage, setDragOverStage] = useState(null);
 
-  // Selected card detail drawer/modal
+  // Selected card detail modal & dedicated Edit Lead modal
   const [selectedItemId, setSelectedItemId] = useState(null);
-  const [isEditingDetails, setIsEditingDetails] = useState(false);
-  const [editEmail, setEditEmail] = useState("");
-  const [editPhone, setEditPhone] = useState("");
-  const [editCompany, setEditCompany] = useState("");
-  const [editIndustry, setEditIndustry] = useState("");
-  const [editNote, setEditNote] = useState("");
-  const [editCallbackAt, setEditCallbackAt] = useState("");
-  const [editQuoteAmount, setEditQuoteAmount] = useState("");
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editForm, setEditForm] = useState({
+    fullName: "",
+    title: "",
+    email: "",
+    phone: "",
+    companyName: "",
+    industry: "",
+    leadSource: "",
+    callbackAt: "",
+    quoteAmount: "",
+    note: ""
+  });
 
   // Email Composer Modal State
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [emailTo, setEmailTo] = useState("");
   const [emailSubject, setEmailSubject] = useState("");
   const [emailBody, setEmailBody] = useState("");
-  const [isGmailConnected, setIsGmailConnected] = useState(false);
-  const [gmailEmail, setGmailEmail] = useState(null);
-  const [isGmailConfigured, setIsGmailConfigured] = useState(true);
-  const [gmailRedirectUri, setGmailRedirectUri] = useState("");
   const [emailSending, setEmailSending] = useState(false);
   const [emailError, setEmailError] = useState(null);
   const [emailStyles, setEmailStyles] = useState({ bold: false, italic: false, underline: false });
@@ -259,69 +123,59 @@ export default function MarketingStageBoard({
     note: ""
   });
 
-  // Derive active stage items (from saved state or seeded from prospects) with live contact sync
-  const stageItems = useMemo(() => {
-    const baseItems = savedItems !== null ? savedItems : seedItemsFromProspects(prospects);
-    if (!prospects || prospects.length === 0) return baseItems;
+  const reloadStageItems = async () => {
+    try {
+      const res = await fetch("/api/v1/marketing-stages", { cache: "no-store" });
+      const data = await res.json();
+      if (data.success && Array.isArray(data.leads)) {
+        setDbItems(data.leads);
+      }
+    } catch (err) {
+      console.error("Failed to fetch marketing stage leads:", err);
+    } finally {
+      setLoadingLeads(false);
+    }
+  };
 
-    return baseItems.map(item => {
-      const match = prospects.find(p => p.id === item.id);
+  // Load persisted stage leads from PostgreSQL via API
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/v1/marketing-stages", { cache: "no-store" });
+        const data = await res.json();
+        if (!cancelled && data.success && Array.isArray(data.leads)) {
+          setDbItems(data.leads);
+        }
+      } catch (err) {
+        console.error("Failed to load marketing stage leads:", err);
+      } finally {
+        if (!cancelled) {
+          setLoadingLeads(false);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [prospects]);
+
+  // Overlay live prospect contact unlock status if enriched in parent view
+  const stageItems = useMemo(() => {
+    if (!prospects || prospects.length === 0) return dbItems;
+    return dbItems.map((item) => {
+      const lookupId = item.prospectId || item.id;
+      const match = prospects.find((p) => p.id === lookupId);
       if (!match) return item;
+      const unlocked = Boolean(item.isUnlocked || match.contact?.isUnlocked);
       return {
         ...item,
-        phone: match.contact?.phone || item.phone,
-        email: match.contact?.workEmail || item.email,
-        isUnlocked: Boolean(match.contact?.isUnlocked)
+        phone: unlocked ? (match.contact?.phone || item.phone) : item.phone,
+        email: unlocked ? (match.contact?.workEmail || item.email) : item.email,
+        isUnlocked: unlocked
       };
     });
-  }, [savedItems, prospects]);
-
-  // Persist user-modified stage items to localStorage
-  useEffect(() => {
-    if (savedItems === null || typeof window === "undefined") return;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(savedItems));
-    } catch (_) { }
-  }, [savedItems]);
-
-  // Check real Gmail OAuth connection status & listen for OAuth popup completion
-  useEffect(() => {
-    let active = true;
-    fetch("/api/v1/gmail/status")
-      .then(res => res.json())
-      .then(data => {
-        if (!active || !data?.success) return;
-        setIsGmailConnected(Boolean(data.connected));
-        setGmailEmail(data.email || null);
-        setIsGmailConfigured(Boolean(data.configured));
-        if (data.redirectUri) setGmailRedirectUri(data.redirectUri);
-      })
-      .catch(() => { });
-
-    const onMessage = (event) => {
-      if (event.origin !== window.location.origin) return;
-      if (event.data?.type === "GMAIL_OAUTH_SUCCESS") {
-        setIsGmailConnected(true);
-        setGmailEmail(event.data.email || null);
-        setEmailError(null);
-      } else if (event.data?.type === "GMAIL_OAUTH_ERROR") {
-        setEmailError(event.data.error || "Gmail authorization failed.");
-      }
-    };
-
-    window.addEventListener("message", onMessage);
-    return () => {
-      active = false;
-      window.removeEventListener("message", onMessage);
-    };
-  }, []);
-
-  const updateStageItems = (updater) => {
-    setSavedItems(prev => {
-      const current = prev !== null ? prev : seedItemsFromProspects(prospects);
-      return typeof updater === "function" ? updater(current) : updater;
-    });
-  };
+  }, [dbItems, prospects]);
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -341,48 +195,36 @@ export default function MarketingStageBoard({
     setPendingMove({ itemId, targetStageId });
   };
 
-  const handleConfirmStageMove = (e) => {
+  const handleConfirmStageMove = async (e) => {
     e?.preventDefault();
     if (!pendingMove) return;
     const desc = moveDescription.trim();
     if (!desc) return;
 
     const { itemId, targetStageId } = pendingMove;
-    const now = new Date().toISOString();
-
-    updateStageItems(prev =>
-      prev.map(item => {
-        if (item.id !== itemId || item.stage === targetStageId) return item;
-        return {
-          ...item,
+    try {
+      const res = await fetch(`/api/v1/marketing-stages/${encodeURIComponent(itemId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "move_stage",
           stage: targetStageId,
-          note: desc,
-          updatedAt: now,
-          history: [
-            {
-              stage: targetStageId,
-              at: now,
-              note: desc
-            },
-            ...(item.history || [])
-          ]
-        };
-      })
-    );
-
-    if (selectedItemId === itemId) {
-      setEditNote(desc);
+          description: desc
+        })
+      });
+      const data = await res.json();
+      if (data.success && data.lead) {
+        setDbItems(prev => prev.map(item => (item.id === itemId ? data.lead : item)));
+        if (selectedItemId === itemId) {
+          setEditForm(prev => ({ ...prev, note: desc }));
+        }
+      }
+    } catch (err) {
+      console.error("Failed to move lead stage:", err);
+    } finally {
+      setPendingMove(null);
+      setMoveDescription("");
     }
-
-    setPendingMove(null);
-    setMoveDescription("");
-  };
-
-  const handleToggleCollapse = (stageId) => {
-    setCollapsedStages(prev => ({
-      ...prev,
-      [stageId]: !prev[stageId]
-    }));
   };
 
   const handleDragStart = (e, itemId) => {
@@ -416,125 +258,113 @@ export default function MarketingStageBoard({
 
   const handleOpenDetails = (item) => {
     setSelectedItemId(item.id);
-    setIsEditingDetails(false);
-    setEditEmail(item.email || "");
-    setEditPhone(item.phone || "");
-    setEditCompany(item.companyName || "");
-    setEditIndustry(item.industry || "");
-    setEditNote(item.note || "");
-    setEditCallbackAt(item.callbackAt || "");
-    setEditQuoteAmount(item.quoteAmount || "");
+    setShowEditModal(false);
   };
 
-  const handleSaveDetails = (e) => {
+  const handleOpenEditModal = (item) => {
+    if (!item) return;
+    setEditForm({
+      fullName: item.fullName || "",
+      title: item.title || "",
+      email: item.email || "",
+      phone: item.phone || "",
+      companyName: item.companyName || "",
+      industry: item.industry || "",
+      leadSource: item.leadSource || "PiBi Prospect AI",
+      callbackAt: item.callbackAt || "",
+      quoteAmount: item.quoteAmount || "",
+      note: item.note || ""
+    });
+    setShowEditModal(true);
+  };
+
+  const handleSaveDetails = async (e) => {
     e?.preventDefault();
     if (!selectedItemId) return;
-    const now = new Date().toISOString();
-    updateStageItems(prev =>
-      prev.map(item =>
-        item.id === selectedItemId
-          ? {
-            ...item,
-            email: editEmail.trim(),
-            phone: editPhone.trim() || item.phone,
-            companyName: editCompany.trim() || item.companyName,
-            industry: editIndustry.trim(),
-            note: editNote.trim(),
-            callbackAt: editCallbackAt.trim(),
-            quoteAmount: editQuoteAmount.trim(),
-            updatedAt: now,
-            history: [
-              {
-                stage: item.stage,
-                at: now,
-                note: "Updated lead details & notes"
-              },
-              ...(item.history || [])
-            ]
-          }
-          : item
-      )
-    );
-    setIsEditingDetails(false);
+
+    try {
+      const res = await fetch(`/api/v1/marketing-stages/${encodeURIComponent(selectedItemId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "edit",
+          fullName: editForm.fullName.trim(),
+          title: editForm.title.trim(),
+          email: editForm.email.trim(),
+          phone: editForm.phone.trim(),
+          companyName: editForm.companyName.trim(),
+          industry: editForm.industry.trim(),
+          leadSource: editForm.leadSource.trim(),
+          callbackAt: editForm.callbackAt.trim(),
+          quoteAmount: editForm.quoteAmount.trim(),
+          note: editForm.note.trim()
+        })
+      });
+      const data = await res.json();
+      if (data.success && data.lead) {
+        setDbItems(prev => prev.map(item => (item.id === selectedItemId ? data.lead : item)));
+      }
+      setShowEditModal(false);
+    } catch (err) {
+      console.error("Failed to save lead details:", err);
+    }
   };
 
-  const handleDeleteItem = (itemId) => {
-    updateStageItems(prev => prev.filter(item => item.id !== itemId));
+  const handleDeleteItem = async (itemId) => {
+    try {
+      const res = await fetch(`/api/v1/marketing-stages/${encodeURIComponent(itemId)}`, {
+        method: "DELETE"
+      });
+      const data = await res.json();
+      if (data.success) {
+        setDbItems(prev => prev.filter(item => item.id !== itemId));
+      }
+    } catch (err) {
+      console.error("Failed to delete lead:", err);
+    }
     setSelectedItemId(null);
-    setIsEditingDetails(false);
+    setShowEditModal(false);
+  };
+
+  const buildDefaultEmailTemplate = (item) => {
+    const name = item?.fullName || "there";
+    const company = item?.companyName || "your team";
+
+    if (item?.stage === "pricing") {
+      return {
+        subject: `Pricing & next steps for ${company}`,
+        body: `Hi ${name},\n\nThank you for your interest! As discussed, I'm sharing our pricing overview and next steps tailored for ${company}.\n\nPlease let me know if you'd like to review the plan options together on a quick call.\n\nBest regards,\nProspect AI Team`
+      };
+    }
+
+    if (item?.stage === "interest") {
+      return {
+        subject: `Following up on our discussion — ${company}`,
+        body: `Hi ${name},\n\nGreat speaking with you! I wanted to share a quick follow-up for ${company} and see if you have any questions about how our platform can help your team.\n\nWould you be available for a 15-minute walkthrough this week?\n\nBest regards,\nProspect AI Team`
+      };
+    }
+
+    return {
+      subject: `Quick follow-up — ${company}`,
+      body: `Hi ${name},\n\nHope you're doing well! I'm reaching out to follow up with ${company} regarding our solution and see when would be a good time for a quick call.\n\nLooking forward to connecting with you.\n\nBest regards,\nProspect AI Team`
+    };
   };
 
   const handleOpenEmailModal = (item) => {
+    const template = buildDefaultEmailTemplate(item);
     setEmailTo(item?.email || "");
-    setEmailSubject("");
-    setEmailBody("");
+    setEmailSubject(template.subject);
+    setEmailBody(template.body);
     setAttachedFileName("");
     setEmailAttachmentData(null);
     setEmailError(null);
     setShowEmailModal(true);
-
-    fetch("/api/v1/gmail/status")
-      .then(res => res.json())
-      .then(data => {
-        if (!data?.success) return;
-        setIsGmailConnected(Boolean(data.connected));
-        setGmailEmail(data.email || null);
-        setIsGmailConfigured(Boolean(data.configured));
-        if (data.redirectUri) setGmailRedirectUri(data.redirectUri);
-      })
-      .catch(() => { });
-  };
-
-  const handleConnectGmail = async () => {
-    setEmailError(null);
-    try {
-      const res = await fetch("/api/v1/gmail/status");
-      const status = await res.json();
-      if (!status.configured) {
-        setIsGmailConfigured(false);
-        if (status.redirectUri) setGmailRedirectUri(status.redirectUri);
-        setEmailError(
-          `Google OAuth credentials are missing. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to .env.local (Authorized Redirect URI: ${status.redirectUri || `${window.location.origin}/api/v1/gmail/callback`}) and restart the dev server.`
-        );
-        return;
-      }
-
-      const width = 520;
-      const height = 640;
-      const left = window.screenX + (window.outerWidth - width) / 2;
-      const top = window.screenY + (window.outerHeight - height) / 2;
-      const popup = window.open(
-        "/api/v1/gmail/auth?mode=popup",
-        "pibi_gmail_oauth",
-        `width=${width},height=${height},left=${left},top=${top}`
-      );
-
-      if (!popup) {
-        setEmailError("Popup was blocked by your browser. Please allow popups for this site and click Connect Gmail again.");
-      }
-    } catch (err) {
-      setEmailError(err.message || "Unable to start Gmail authorization.");
-    }
-  };
-
-  const handleDisconnectGmail = async () => {
-    try {
-      await fetch("/api/v1/gmail/disconnect", { method: "POST" });
-      setIsGmailConnected(false);
-      setGmailEmail(null);
-      setEmailError(null);
-    } catch (_) { }
   };
 
   const handleSendEmail = async (e) => {
     e?.preventDefault();
     if (!selectedItemId || !emailTo.trim()) return;
     setEmailError(null);
-
-    if (!isGmailConnected) {
-      setEmailError("Please connect your Gmail account before sending.");
-      return;
-    }
 
     if (emailTo.includes("***")) {
       setEmailError("This contact email is masked. Click 'Unlock Contact' first or type a valid email address.");
@@ -543,48 +373,26 @@ export default function MarketingStageBoard({
 
     setEmailSending(true);
     try {
-      const res = await fetch("/api/v1/gmail/send", {
+      const res = await fetch("/api/v1/email/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           to: emailTo.trim(),
           subject: emailSubject.trim(),
           body: emailBody,
-          textSize: "Normal",
           styles: emailStyles,
-          attachment: emailAttachmentData
+          attachment: emailAttachmentData,
+          leadId: selectedItemId
         })
       });
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        if (res.status === 401) {
-          setIsGmailConnected(false);
-          setGmailEmail(null);
-        }
-        setEmailError(data.error || "Failed to send email via Gmail.");
+        setEmailError(data.error || "Failed to send email via SMTP.");
         return;
       }
 
-      const now = new Date().toISOString();
-      updateStageItems(prev =>
-        prev.map(item =>
-          item.id === selectedItemId
-            ? {
-              ...item,
-              updatedAt: now,
-              history: [
-                {
-                  stage: item.stage,
-                  at: now,
-                  note: `Email sent via Gmail (${data.from || gmailEmail || "me"}) to ${emailTo.trim()}${emailSubject.trim() ? ` — "${emailSubject.trim()}"` : ""}`
-                },
-                ...(item.history || [])
-              ]
-            }
-            : item
-        )
-      );
+      await reloadStageItems();
       setShowEmailModal(false);
     } catch (err) {
       setEmailError(err.message || "Network error while sending email.");
@@ -593,56 +401,51 @@ export default function MarketingStageBoard({
     }
   };
 
-  const handleAddLead = (e) => {
+  const handleAddLead = async (e) => {
     e?.preventDefault();
     if (!newLeadForm.fullName.trim() || !newLeadForm.companyName.trim()) return;
-    const now = new Date().toISOString();
-    const newItem = {
-      id: `mkt_${Date.now()}`,
-      fullName: newLeadForm.fullName.trim(),
-      title: newLeadForm.title.trim() || "Prospect Lead",
-      companyName: newLeadForm.companyName.trim(),
-      industry: "",
-      phone: newLeadForm.phone.trim() || "Not provided",
-      email: newLeadForm.email.trim(),
-      isUnlocked: true,
-      icpScore: 90,
-      stage: newLeadForm.stage,
-      note: newLeadForm.note.trim(),
-      quoteAmount: "",
-      callbackAt: "",
-      updatedAt: now,
-      history: [
-        {
-          stage: newLeadForm.stage,
-          at: now,
-          note: "Created in Marketing Stage"
-        }
-      ]
-    };
 
-    updateStageItems(prev => [newItem, ...prev]);
-    setNewLeadForm({
-      fullName: "",
-      companyName: "",
-      phone: "",
-      email: "",
-      title: "",
-      stage: "new_leads",
-      note: ""
-    });
-    setShowAddModal(false);
+    try {
+      const res = await fetch("/api/v1/marketing-stages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName: newLeadForm.fullName.trim(),
+          companyName: newLeadForm.companyName.trim(),
+          phone: newLeadForm.phone.trim(),
+          email: newLeadForm.email.trim(),
+          title: newLeadForm.title.trim() || "Prospect Lead",
+          stage: newLeadForm.stage,
+          note: newLeadForm.note.trim()
+        })
+      });
+      const data = await res.json();
+      if (data.success && data.lead) {
+        setDbItems(prev => [data.lead, ...prev]);
+        setNewLeadForm({
+          fullName: "",
+          companyName: "",
+          phone: "",
+          email: "",
+          title: "",
+          stage: "new_leads",
+          note: ""
+        });
+        setShowAddModal(false);
+      }
+    } catch (err) {
+      console.error("Failed to create lead:", err);
+    }
   };
 
   const handleResetFromProspects = () => {
-    const fresh = seedItemsFromProspects(prospects);
-    updateStageItems(fresh);
-    setCollapsedStages({});
+    setLoadingLeads(true);
+    reloadStageItems();
   };
 
   const selectedItem = stageItems.find(i => i.id === selectedItemId) || null;
   const matchedRawProspect = selectedItem
-    ? prospects.find(p => p.id === selectedItem.id)
+    ? prospects.find(p => p.id === (selectedItem.prospectId || selectedItem.id))
     : null;
 
   return (
@@ -673,7 +476,7 @@ export default function MarketingStageBoard({
               }`}
             title="Reload initial prospects into stages"
           >
-            <RefreshCw className="w-3.5 h-3.5 text-teal-600" />
+            <RefreshCw className={`w-3.5 h-3.5 text-teal-600 ${loadingLeads ? "animate-spin" : ""}`} />
             <span>Sync Prospects</span>
           </button>
 
@@ -690,9 +493,8 @@ export default function MarketingStageBoard({
 
       {/* 4-Stage Kanban Board (New Leads | Callback | Interest | Pricing) */}
       <div className="grid gap-4 items-start grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
-        {STAGES.map((stage, stageIndex) => {
+        {STAGES.map((stage) => {
           const items = filteredItems.filter(item => item.stage === stage.id);
-          const isCollapsed = Boolean(collapsedStages[stage.id]);
           const isDragOver = dragOverStage === stage.id;
 
           return (
@@ -710,7 +512,7 @@ export default function MarketingStageBoard({
                   : "bg-[#f3f6fa] border-slate-200/80"
                 }`}
             >
-              {/* Column Header (Matching Reference Image: Colored Dot + Stage Name + Count Pill + < Toggle) */}
+              {/* Column Header */}
               <div
                 className={`px-3.5 py-3 flex items-center justify-between border-b rounded-t-xl ${isDarkMode
                   ? "border-slate-800 bg-slate-900/90"
@@ -724,177 +526,121 @@ export default function MarketingStageBoard({
                   </h3>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <span
-                    className={`text-xs font-bold min-w-[24px] text-center px-2 py-0.5 rounded-full border ${isDarkMode
-                      ? "bg-slate-800 text-slate-300 border-slate-700"
-                      : "bg-slate-100 text-slate-600 border-slate-200/80"
-                      }`}
-                  >
-                    {items.length}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleToggleCollapse(stage.id)}
-                    className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                    title={isCollapsed ? `Expand ${stage.label}` : `Collapse ${stage.label}`}
-                  >
-                    {isCollapsed ? (
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    ) : (
-                      <ChevronLeft className="w-3.5 h-3.5" />
-                    )}
-                  </button>
-                </div>
+                <span
+                  className={`text-xs font-bold min-w-[24px] text-center px-2 py-0.5 rounded-full border shrink-0 ${isDarkMode
+                    ? "bg-slate-800 text-slate-300 border-slate-700"
+                    : "bg-slate-100 text-slate-600 border-slate-200/80"
+                    }`}
+                >
+                  {items.length}
+                </span>
               </div>
 
               {/* Column Body */}
-              {isCollapsed ? (
-                <div className="flex-1 flex flex-col items-center justify-center p-6 text-center gap-2">
-                  <span className="text-xs font-semibold text-slate-400">
-                    {stage.label} collapsed ({items.length})
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleToggleCollapse(stage.id)}
-                    className="text-xs font-bold text-[#097391] hover:underline cursor-pointer"
-                  >
-                    Expand column
-                  </button>
-                </div>
-              ) : (
-                <div className="flex-1 p-2.5 space-y-2.5 max-h-[calc(100vh-290px)] overflow-y-auto">
-                  {items.length === 0 ? (
-                    <div className="h-full min-h-[240px] flex items-center justify-center">
-                      <span className="text-sm font-medium text-slate-400 dark:text-slate-500">
-                        Empty
-                      </span>
-                    </div>
-                  ) : (
-                    items.map((item) => {
-                      const initial = (item.fullName || "L").charAt(0).toUpperCase();
-                      const prevStage = stageIndex > 0 ? STAGES[stageIndex - 1] : null;
-                      const nextStage = stageIndex < STAGES.length - 1 ? STAGES[stageIndex + 1] : null;
-                      const isDragging = draggedItemId === item.id;
+              <div className="flex-1 p-2.5 space-y-2.5 max-h-[calc(100vh-290px)] overflow-y-auto">
+                {items.length === 0 ? (
+                  <div className="h-full min-h-[240px] flex items-center justify-center">
+                    <span className="text-sm font-medium text-slate-400 dark:text-slate-500">
+                      Empty
+                    </span>
+                  </div>
+                ) : (
+                  items.map((item) => {
+                    const initial = (item.fullName || "L").charAt(0).toUpperCase();
+                    const isDragging = draggedItemId === item.id;
 
-                      return (
-                        <div
-                          key={item.id}
-                          draggable
-                          onDragStart={(e) => handleDragStart(e, item.id)}
-                          onDragEnd={handleDragEnd}
-                          onClick={() => handleOpenDetails(item)}
-                          className={`rounded-xl border p-3.5 transition-all cursor-pointer select-none group ${isDragging ? "opacity-50 scale-[0.98]" : "opacity-100"
-                            } ${isDarkMode
-                              ? "bg-slate-900 border-slate-800 hover:border-teal-600/70"
-                              : "bg-white border-slate-200/90 hover:border-teal-400/80 shadow-2xs hover:shadow-md"
-                            }`}
-                        >
-                          {/* Row 1: Circular Initial Avatar + Full Name + Stage Dot */}
-                          <div className="flex items-center justify-between gap-2.5">
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <div className="w-8 h-8 rounded-full bg-[#097391] text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs">
-                                {initial}
-                              </div>
-                              <span className="font-bold text-sm text-slate-900 dark:text-white truncate">
-                                {item.fullName}
-                              </span>
+                    return (
+                      <div
+                        key={item.id}
+                        draggable
+                        onDragStart={(e) => handleDragStart(e, item.id)}
+                        onDragEnd={handleDragEnd}
+                        onClick={() => handleOpenDetails(item)}
+                        className={`rounded-xl border p-3.5 transition-all cursor-pointer select-none group ${isDragging ? "opacity-50 scale-[0.98]" : "opacity-100"
+                          } ${isDarkMode
+                            ? "bg-slate-900 border-slate-800 hover:border-teal-600/70"
+                            : "bg-white border-slate-200/90 hover:border-teal-400/80 shadow-2xs hover:shadow-md"
+                          }`}
+                      >
+                        {/* Row 1: Circular Initial Avatar + Full Name + Stage Dot */}
+                        <div className="flex items-center justify-between gap-2.5">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-8 h-8 rounded-full bg-[#097391] text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs">
+                              {initial}
                             </div>
-                            <span
-                              className={`w-2 h-2 rounded-full shrink-0 ${stage.dotColor}`}
-                              title={stage.label}
-                            />
+                            <span className="font-bold text-sm text-slate-900 dark:text-white truncate">
+                              {item.fullName}
+                            </span>
                           </div>
+                          <span
+                            className={`w-2 h-2 rounded-full shrink-0 ${stage.dotColor}`}
+                            title={stage.label}
+                          />
+                        </div>
 
-                          {/* Row 2: Company Icon + Company Name */}
-                          <div className="mt-2.5 flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 font-medium">
-                            <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                            <span className="truncate">{item.companyName}</span>
-                          </div>
+                        {/* Row 2: Company Icon + Company Name */}
+                        <div className="mt-2.5 flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 font-medium">
+                          <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span className="truncate">{item.companyName}</span>
+                        </div>
 
-                          {/* Row 3: Phone Number */}
-                          <div className="mt-1 flex items-center justify-between gap-2 text-xs text-slate-400 dark:text-slate-400 font-mono">
-                            <span className="truncate">{item.phone}</span>
-                            {item.quoteAmount && (
-                              <span className="font-sans text-[10px] font-bold px-1.5 py-0.5 rounded bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800 shrink-0">
-                                {item.quoteAmount}
-                              </span>
+                        {/* Row 3: Phone Number */}
+                        <div className="mt-1 flex items-center justify-between gap-2 text-xs text-slate-400 dark:text-slate-400 font-mono">
+                          <span className="truncate">{item.phone}</span>
+                          {item.quoteAmount && (
+                            <span className="font-sans text-[10px] font-bold px-1.5 py-0.5 rounded bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800 shrink-0">
+                              {item.quoteAmount}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Optional Note / Callback time pill */}
+                        {(item.callbackAt || item.note) && (
+                          <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800/80 flex flex-col gap-1">
+                            {item.callbackAt && (
+                              <div className="flex items-center gap-1 text-[11px] font-semibold text-blue-600 dark:text-blue-400">
+                                <Clock className="w-3 h-3 shrink-0" />
+                                <span className="truncate">{item.callbackAt}</span>
+                              </div>
+                            )}
+                            {item.note && (
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate flex items-center gap-1">
+                                <StickyNote className="w-3 h-3 shrink-0 text-slate-400" />
+                                <span className="truncate">{item.note}</span>
+                              </p>
                             )}
                           </div>
+                        )}
 
-                          {/* Optional Note / Callback time pill */}
-                          {(item.callbackAt || item.note) && (
-                            <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800/80 flex flex-col gap-1">
-                              {item.callbackAt && (
-                                <div className="flex items-center gap-1 text-[11px] font-semibold text-blue-600 dark:text-blue-400">
-                                  <Clock className="w-3 h-3 shrink-0" />
-                                  <span className="truncate">{item.callbackAt}</span>
-                                </div>
-                              )}
-                              {item.note && (
-                                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate flex items-center gap-1">
-                                  <StickyNote className="w-3 h-3 shrink-0 text-slate-400" />
-                                  <span className="truncate">{item.note}</span>
-                                </p>
-                              )}
-                            </div>
-                          )}
-
-                          {/* Quick Stage Navigation Controls (Hover or Always subtle) */}
-                          <div
-                            className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800/70 flex items-center justify-between gap-1"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <div className="flex items-center flex-wrap gap-1">
-                              {STAGES.map(s => {
-                                const isCurrent = s.id === item.stage;
-                                return (
-                                  <button
-                                    key={s.id}
-                                    type="button"
-                                    onClick={() => requestStageMove(item.id, s.id)}
-                                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md border transition-all cursor-pointer whitespace-nowrap ${isCurrent
-                                      ? s.badgeBg
-                                      : isDarkMode
-                                        ? "border-slate-800 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
-                                        : "border-slate-200/80 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-                                      }`}
-                                  >
-                                    {s.label}
-                                  </button>
-                                );
-                              })}
-                            </div>
-
-                            <div className="flex items-center gap-1">
-                              {prevStage && (
-                                <button
-                                  type="button"
-                                  onClick={() => requestStageMove(item.id, prevStage.id)}
-                                  className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                                  title={`Move back to ${prevStage.label}`}
-                                >
-                                  <ArrowLeft className="w-3 h-3" />
-                                </button>
-                              )}
-                              {nextStage && (
-                                <button
-                                  type="button"
-                                  onClick={() => requestStageMove(item.id, nextStage.id)}
-                                  className="p-1 rounded-md text-teal-600 hover:text-teal-700 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-950/50 cursor-pointer"
-                                  title={`Advance to ${nextStage.label}`}
-                                >
-                                  <ArrowRight className="w-3 h-3" />
-                                </button>
-                              )}
-                            </div>
-                          </div>
+                        {/* Quick Stage Pills */}
+                        <div
+                          className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800/70 flex items-center flex-wrap gap-1"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {STAGES.map(s => {
+                            const isCurrent = s.id === item.stage;
+                            return (
+                              <button
+                                key={s.id}
+                                type="button"
+                                onClick={() => requestStageMove(item.id, s.id)}
+                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md border transition-all cursor-pointer whitespace-nowrap ${isCurrent
+                                  ? s.badgeBg
+                                  : isDarkMode
+                                    ? "border-slate-800 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+                                    : "border-slate-200/80 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                                  }`}
+                              >
+                                {s.label}
+                              </button>
+                            );
+                          })}
                         </div>
-                      );
-                    })
-                  )}
-                </div>
-              )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
             </div>
           );
         })}
@@ -909,13 +655,11 @@ export default function MarketingStageBoard({
         return (
           <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
             <div
-              className={`rounded-2xl border w-full max-h-[88vh] shadow-2xl overflow-hidden my-auto flex flex-col animate-in fade-in zoom-in-95 duration-150 ${
-                isNewLeadsStage ? "max-w-2xl" : "max-w-4xl"
-              } ${
-                isDarkMode
+              className={`rounded-2xl border w-full max-h-[88vh] shadow-2xl overflow-hidden my-auto flex flex-col animate-in fade-in zoom-in-95 duration-150 ${isNewLeadsStage ? "max-w-md" : "max-w-4xl"
+                } ${isDarkMode
                   ? "bg-slate-900 border-slate-800 text-slate-100"
                   : "bg-white border-slate-200 text-slate-900"
-              }`}
+                }`}
             >
               {/* Top Header */}
               <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
@@ -960,16 +704,14 @@ export default function MarketingStageBoard({
 
                   <button
                     type="button"
-                    onClick={() => setIsEditingDetails(prev => !prev)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${isEditingDetails
-                      ? "border-teal-500 bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300"
-                      : isDarkMode
-                        ? "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
-                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 shadow-2xs"
+                    onClick={() => handleOpenEditModal(selectedItem)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${isDarkMode
+                      ? "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 shadow-2xs"
                       }`}
                   >
                     <Edit3 className="w-3.5 h-3.5" />
-                    <span>{isEditingDetails ? "Editing" : "Edit"}</span>
+                    <span>Edit</span>
                   </button>
 
                   <button
@@ -985,7 +727,7 @@ export default function MarketingStageBoard({
                     type="button"
                     onClick={() => {
                       setSelectedItemId(null);
-                      setIsEditingDetails(false);
+                      setShowEditModal(false);
                     }}
                     className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer ml-1"
                   >
@@ -994,12 +736,21 @@ export default function MarketingStageBoard({
                 </div>
               </div>
 
-              {/* Middle Two-Column Split: Left = Lead Details, Right = Vertical Stage Tracker (+ Stage History after New Leads) */}
-              <div className="flex-1 grid grid-cols-1 md:grid-cols-[310px_1fr] min-h-[360px] overflow-hidden">
+              {/* Middle Split: Single column on New Leads | Two-column with Stage History on Callback, Interest & Pricing */}
+              <div
+                className={`flex-1 grid min-h-[300px] overflow-hidden ${
+                  isNewLeadsStage ? "grid-cols-1" : "grid-cols-1 md:grid-cols-[310px_1fr]"
+                }`}
+              >
                 {/* Left Column: GENERAL INFORMATION */}
                 <div
-                  className={`p-5 overflow-y-auto flex flex-col gap-4 border-b md:border-b-0 md:border-r ${isDarkMode ? "border-slate-800" : "border-slate-200/80"
-                    }`}
+                  className={`p-5 overflow-y-auto flex flex-col gap-4 ${
+                    isNewLeadsStage
+                      ? ""
+                      : isDarkMode
+                        ? "border-b md:border-b-0 md:border-r border-slate-800"
+                        : "border-b md:border-b-0 md:border-r border-slate-200/80"
+                  }`}
                 >
                   <div className="flex items-center justify-between">
                     <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -1007,339 +758,113 @@ export default function MarketingStageBoard({
                     </h4>
                   </div>
 
-                  {isEditingDetails ? (
-                    <form onSubmit={handleSaveDetails} className="flex flex-col gap-3">
-                      <div>
-                        <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                  <div className="flex flex-col gap-4 text-xs">
+                    <div className="flex items-start gap-2.5">
+                      <Mail className="w-4 h-4 text-[#097391] shrink-0 mt-0.5" />
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                           Email
-                        </label>
-                        <input
-                          type="text"
-                          value={editEmail}
-                          onChange={(e) => setEditEmail(e.target.value)}
-                          placeholder="name@company.com"
-                          className={`w-full h-8 px-2.5 rounded-lg border text-xs focus:outline-none focus:border-teal-500 ${isDarkMode
-                            ? "bg-slate-800 border-slate-700 text-slate-100"
-                            : "bg-white border-slate-200 text-slate-800"
-                            }`}
-                        />
+                        </span>
+                        <span className="text-slate-800 dark:text-slate-200 font-medium break-all">
+                          {selectedItem.email || "Not provided"}
+                        </span>
                       </div>
+                    </div>
 
-                      <div>
-                        <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                    <div className="flex items-start gap-2.5">
+                      <Phone className="w-4 h-4 text-[#097391] shrink-0 mt-0.5" />
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                           Phone
-                        </label>
-                        <input
-                          type="text"
-                          value={editPhone}
-                          onChange={(e) => setEditPhone(e.target.value)}
-                          placeholder="Phone number"
-                          className={`w-full h-8 px-2.5 rounded-lg border text-xs focus:outline-none focus:border-teal-500 ${isDarkMode
-                            ? "bg-slate-800 border-slate-700 text-slate-100"
-                            : "bg-white border-slate-200 text-slate-800"
-                            }`}
-                        />
+                        </span>
+                        <span className="text-slate-800 dark:text-slate-200 font-medium">
+                          {selectedItem.phone}
+                        </span>
                       </div>
+                    </div>
 
-                      <div>
-                        <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                    <div className="flex items-start gap-2.5">
+                      <Building2 className="w-4 h-4 text-[#097391] shrink-0 mt-0.5" />
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                           Company
-                        </label>
-                        <input
-                          type="text"
-                          value={editCompany}
-                          onChange={(e) => setEditCompany(e.target.value)}
-                          placeholder="Company name"
-                          className={`w-full h-8 px-2.5 rounded-lg border text-xs focus:outline-none focus:border-teal-500 ${isDarkMode
-                            ? "bg-slate-800 border-slate-700 text-slate-100"
-                            : "bg-white border-slate-200 text-slate-800"
-                            }`}
-                        />
+                        </span>
+                        <span className="text-slate-800 dark:text-slate-200 font-medium">
+                          {selectedItem.companyName}
+                        </span>
                       </div>
+                    </div>
 
-                      <div>
-                        <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                    <div className="flex items-start gap-2.5">
+                      <Tag className="w-4 h-4 text-[#097391] shrink-0 mt-0.5" />
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                           Industry
-                        </label>
-                        <input
-                          type="text"
-                          value={editIndustry}
-                          onChange={(e) => setEditIndustry(e.target.value)}
-                          placeholder="e.g. Pharma"
-                          className={`w-full h-8 px-2.5 rounded-lg border text-xs focus:outline-none focus:border-teal-500 ${isDarkMode
-                            ? "bg-slate-800 border-slate-700 text-slate-100"
-                            : "bg-white border-slate-200 text-slate-800"
-                            }`}
-                        />
+                        </span>
+                        <span className="text-slate-800 dark:text-slate-200 font-medium">
+                          {selectedItem.industry || "General"}
+                        </span>
                       </div>
+                    </div>
 
-                      <div>
-                        <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                          Callback Schedule
-                        </label>
-                        <input
-                          type="text"
-                          value={editCallbackAt}
-                          onChange={(e) => setEditCallbackAt(e.target.value)}
-                          placeholder="e.g. Tomorrow 3:00 PM"
-                          className={`w-full h-8 px-2.5 rounded-lg border text-xs focus:outline-none focus:border-teal-500 ${isDarkMode
-                            ? "bg-slate-800 border-slate-700 text-slate-100"
-                            : "bg-white border-slate-200 text-slate-800"
-                            }`}
-                        />
+                    <div className="flex items-start gap-2.5">
+                      <Tag className="w-4 h-4 text-[#097391] shrink-0 mt-0.5" />
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                          Source
+                        </span>
+                        <span className="text-slate-800 dark:text-slate-200 font-medium">
+                          {selectedItem.leadSource || "PiBi Prospect AI"}
+                        </span>
                       </div>
+                    </div>
 
-                      <div>
-                        <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                          Pricing / Quote
-                        </label>
-                        <input
-                          type="text"
-                          value={editQuoteAmount}
-                          onChange={(e) => setEditQuoteAmount(e.target.value)}
-                          placeholder="e.g. ₹45,000 / mo"
-                          className={`w-full h-8 px-2.5 rounded-lg border text-xs focus:outline-none focus:border-teal-500 ${isDarkMode
-                            ? "bg-slate-800 border-slate-700 text-slate-100"
-                            : "bg-white border-slate-200 text-slate-800"
-                            }`}
-                        />
+                    {selectedItem.callbackAt && (
+                      <div className="flex items-start gap-2.5">
+                        <Clock className="w-4 h-4 text-[#097391] shrink-0 mt-0.5" />
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                            Callback Schedule
+                          </span>
+                          <span className="text-slate-800 dark:text-slate-200 font-medium">
+                            {selectedItem.callbackAt}
+                          </span>
+                        </div>
                       </div>
+                    )}
 
-                      <div>
-                        <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                          Description / Notes
-                        </label>
-                        <textarea
-                          rows={3}
-                          value={editNote}
-                          onChange={(e) => setEditNote(e.target.value)}
-                          placeholder="Add call notes or pricing context..."
-                          className={`w-full p-2.5 rounded-lg border text-xs focus:outline-none focus:border-teal-500 ${isDarkMode
-                            ? "bg-slate-800 border-slate-700 text-slate-100"
-                            : "bg-white border-slate-200 text-slate-800"
-                            }`}
-                        />
+                    {selectedItem.quoteAmount && (
+                      <div className="flex items-start gap-2.5">
+                        <DollarSign className="w-4 h-4 text-[#097391] shrink-0 mt-0.5" />
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                            Pricing Quote
+                          </span>
+                          <span className="text-slate-800 dark:text-slate-200 font-medium">
+                            {selectedItem.quoteAmount}
+                          </span>
+                        </div>
                       </div>
+                    )}
 
-                      <div className="flex items-center justify-end gap-2 pt-1">
+                    {matchedRawProspect && !matchedRawProspect.contact?.isUnlocked && onEnrich && (
+                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                         <button
                           type="button"
-                          onClick={() => setIsEditingDetails(false)}
-                          className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer"
+                          onClick={() => onEnrich(matchedRawProspect.id)}
+                          className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1.5 rounded-lg border border-teal-200 bg-teal-50 text-teal-700 hover:bg-teal-100 cursor-pointer"
                         >
-                          Cancel
-                        </button>
-                        <button
-                          type="submit"
-                          className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#097391] hover:bg-[#075f78] text-white cursor-pointer flex items-center gap-1"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                          <span>Save</span>
+                          <Unlock className="w-3 h-3" />
+                          <span>Unlock Contact</span>
                         </button>
                       </div>
-                    </form>
-                  ) : (
-                    <div className="flex flex-col gap-4 text-xs">
-                      <div className="flex items-start gap-2.5">
-                        <Mail className="w-4 h-4 text-[#097391] shrink-0 mt-0.5" />
-                        <div className="min-w-0">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                            Email
-                          </span>
-                          <span className="text-slate-800 dark:text-slate-200 font-medium break-all">
-                            {selectedItem.email || "Not provided"}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-start gap-2.5">
-                        <Phone className="w-4 h-4 text-[#097391] shrink-0 mt-0.5" />
-                        <div className="min-w-0">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                            Phone
-                          </span>
-                          <span className="text-slate-800 dark:text-slate-200 font-medium">
-                            {selectedItem.phone}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-start gap-2.5">
-                        <Building2 className="w-4 h-4 text-[#097391] shrink-0 mt-0.5" />
-                        <div className="min-w-0">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                            Company
-                          </span>
-                          <span className="text-slate-800 dark:text-slate-200 font-medium">
-                            {selectedItem.companyName}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-start gap-2.5">
-                        <Tag className="w-4 h-4 text-[#097391] shrink-0 mt-0.5" />
-                        <div className="min-w-0">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                            Industry
-                          </span>
-                          <span className="text-slate-800 dark:text-slate-200 font-medium">
-                            {selectedItem.industry || "General"}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-start gap-2.5">
-                        <Tag className="w-4 h-4 text-[#097391] shrink-0 mt-0.5" />
-                        <div className="min-w-0">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                            Source
-                          </span>
-                          <span className="text-slate-800 dark:text-slate-200 font-medium">
-                            {selectedItem.leadSource || "PiBi Prospect AI"}
-                          </span>
-                        </div>
-                      </div>
-
-                      {selectedItem.callbackAt && (
-                        <div className="flex items-start gap-2.5">
-                          <Clock className="w-4 h-4 text-[#097391] shrink-0 mt-0.5" />
-                          <div className="min-w-0">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                              Callback Schedule
-                            </span>
-                            <span className="text-slate-800 dark:text-slate-200 font-medium">
-                              {selectedItem.callbackAt}
-                            </span>
-                          </div>
-                        </div>
-                      )}
-
-                      {selectedItem.quoteAmount && (
-                        <div className="flex items-start gap-2.5">
-                          <DollarSign className="w-4 h-4 text-[#097391] shrink-0 mt-0.5" />
-                          <div className="min-w-0">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                              Pricing Quote
-                            </span>
-                            <span className="text-slate-800 dark:text-slate-200 font-medium">
-                              {selectedItem.quoteAmount}
-                            </span>
-                          </div>
-                        </div>
-                      )}
-
-                      <div className="pt-1">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                          Description
-                        </span>
-                        <div
-                          className={`rounded-xl border p-2.5 text-xs ${isDarkMode
-                            ? "bg-slate-800/50 border-slate-800 text-slate-300"
-                            : "bg-slate-50 border-slate-200/80 text-slate-600"
-                            }`}
-                        >
-                          {selectedItem.note || "No notes recorded. Click Edit to add callback schedule, quote, or notes."}
-                        </div>
-                      </div>
-
-                      {matchedRawProspect && !matchedRawProspect.contact?.isUnlocked && onEnrich && (
-                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                          <button
-                            type="button"
-                            onClick={() => onEnrich(matchedRawProspect.id)}
-                            className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1.5 rounded-lg border border-teal-200 bg-teal-50 text-teal-700 hover:bg-teal-100 cursor-pointer"
-                          >
-                            <Unlock className="w-3 h-3" />
-                            <span>Unlock Contact</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
 
-                {/* Right Column: Vertical Lead Pipeline on New Leads | Stage History on Callback, Interest & Pricing */}
-                <div className="p-6 overflow-y-auto flex flex-col">
-                  {isNewLeadsStage ? (
-                    <div className="flex flex-col flex-1">
-                      <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-5">
-                        Lead Pipeline
-                      </h4>
-
-                      <div className="flex-1 flex flex-col justify-between py-1">
-                        {STAGES.map((s, idx) => {
-                          const activeIndex = STAGES.findIndex(st => st.id === selectedItem.stage);
-                          const active = selectedItem.stage === s.id;
-                          const isCompleted = activeIndex > idx;
-                          const isLast = idx === STAGES.length - 1;
-
-                          return (
-                            <div
-                              key={s.id}
-                              className={`relative flex items-stretch gap-3.5 ${
-                                isLast ? "" : "flex-1"
-                              }`}
-                            >
-                              {/* Vertical Step Indicator + Connector Line */}
-                              <div className="flex flex-col items-center shrink-0 pt-2">
-                                <span
-                                  className={`w-8 h-8 rounded-full text-xs font-semibold flex items-center justify-center transition-all z-10 ${
-                                    active
-                                      ? "bg-gradient-to-r from-[#097391] to-[#0d9488] text-white shadow-sm ring-4 ring-teal-500/15"
-                                      : isCompleted
-                                        ? "bg-teal-100 dark:bg-teal-950 text-teal-700 dark:text-teal-300 border border-teal-300 dark:border-teal-700"
-                                        : isDarkMode
-                                          ? "bg-slate-800 text-slate-400 border border-slate-700"
-                                          : "bg-slate-100 text-slate-500 border border-slate-200"
-                                  }`}
-                                >
-                                  {isCompleted ? <Check className="w-4 h-4" /> : idx + 1}
-                                </span>
-                                {!isLast && (
-                                  <div
-                                    className={`w-0.5 flex-1 min-h-[20px] my-1.5 rounded-full ${
-                                      isCompleted
-                                        ? "bg-teal-400/70"
-                                        : isDarkMode
-                                          ? "bg-slate-800"
-                                          : "bg-slate-200"
-                                    }`}
-                                  />
-                                )}
-                              </div>
-
-                              {/* Stage Row Button (Stage name only, spacious) */}
-                              <div className={`flex-1 ${isLast ? "" : "pb-4"}`}>
-                                <button
-                                  type="button"
-                                  onClick={() => requestStageMove(selectedItem.id, s.id)}
-                                  className={`w-full text-left px-4 py-3.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
-                                    active
-                                      ? "bg-gradient-to-r from-[#097391] to-[#0d9488] text-white border-transparent shadow-sm"
-                                      : isDarkMode
-                                        ? "bg-slate-800/60 border-slate-800 text-slate-200 hover:border-slate-600 hover:bg-slate-800"
-                                        : "bg-white border-slate-200/90 text-slate-700 hover:border-teal-300 hover:bg-teal-50/30 shadow-2xs"
-                                  }`}
-                                >
-                                  <span className="text-sm font-medium leading-tight truncate">
-                                    {s.label}
-                                  </span>
-
-                                  {active ? (
-                                    <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-white/20 text-white shrink-0">
-                                      Current
-                                    </span>
-                                  ) : (
-                                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-                                  )}
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ) : (
+                {/* Right Column: Stage History (Shown on Callback, Interest & Pricing) */}
+                {!isNewLeadsStage && (
+                  <div className="p-6 overflow-y-auto flex flex-col">
                     <div className="flex flex-col flex-1">
                       <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-4">
                         Stage History
@@ -1384,18 +909,33 @@ export default function MarketingStageBoard({
                         </div>
                       )}
                     </div>
-                  )}
-                </div>
+                  </div>
+                )}
               </div>
 
-              {/* Bottom Horizontal Lead Pipeline Bar (Shown on Callback, Interest & Pricing) */}
-              {!isNewLeadsStage && (
+              {/* Bottom Bar: Move to Callback Stage button on New Leads | Horizontal Lead Pipeline on Callback, Interest & Pricing */}
+              {isNewLeadsStage ? (
                 <div
-                  className={`px-6 py-3.5 border-t flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0 ${
-                    isDarkMode
-                      ? "bg-slate-900/90 border-slate-800"
-                      : "bg-slate-50/70 border-slate-200/80"
-                  }`}
+                  className={`px-5 py-3.5 border-t flex items-center justify-end shrink-0 ${isDarkMode
+                    ? "bg-slate-900/90 border-slate-800"
+                    : "bg-slate-50/70 border-slate-200/80"
+                    }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => requestStageMove(selectedItem.id, "callback")}
+                    className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#097391] to-[#0d9488] hover:opacity-95 text-white text-xs sm:text-sm font-semibold shadow-sm transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-[0.99]"
+                  >
+                    <span>Move to Callback Stage</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <div
+                  className={`px-6 py-3.5 border-t flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0 ${isDarkMode
+                    ? "bg-slate-900/90 border-slate-800"
+                    : "bg-slate-50/70 border-slate-200/80"
+                    }`}
                 >
                   <span className="text-xs font-medium text-slate-500 dark:text-slate-400 mr-1">
                     Lead Pipeline:
@@ -1409,22 +949,20 @@ export default function MarketingStageBoard({
                           <button
                             type="button"
                             onClick={() => requestStageMove(selectedItem.id, s.id)}
-                            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${
-                              active
-                                ? "bg-gradient-to-r from-[#097391] to-[#0d9488] text-white shadow-sm"
-                                : isDarkMode
-                                  ? "bg-slate-800 border border-slate-700 text-slate-300 hover:text-white hover:border-slate-600"
-                                  : "bg-white border border-slate-200/90 text-slate-600 hover:text-slate-900 hover:border-teal-300 shadow-2xs"
-                            }`}
+                            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${active
+                              ? "bg-gradient-to-r from-[#097391] to-[#0d9488] text-white shadow-sm"
+                              : isDarkMode
+                                ? "bg-slate-800 border border-slate-700 text-slate-300 hover:text-white hover:border-slate-600"
+                                : "bg-white border border-slate-200/90 text-slate-600 hover:text-slate-900 hover:border-teal-300 shadow-2xs"
+                              }`}
                           >
                             <span
-                              className={`w-5 h-5 rounded-full text-[11px] font-semibold flex items-center justify-center ${
-                                active
-                                  ? "bg-white text-[#097391]"
-                                  : isDarkMode
-                                    ? "bg-slate-700 text-slate-300"
-                                    : "bg-slate-100 text-slate-500"
-                              }`}
+                              className={`w-5 h-5 rounded-full text-[11px] font-semibold flex items-center justify-center ${active
+                                ? "bg-white text-[#097391]"
+                                : isDarkMode
+                                  ? "bg-slate-700 text-slate-300"
+                                  : "bg-slate-100 text-slate-500"
+                                }`}
                             >
                               {idx + 1}
                             </span>
@@ -1444,6 +982,204 @@ export default function MarketingStageBoard({
           </div>
         );
       })()}
+
+      {/* Dedicated Edit Lead Modal Card */}
+      {showEditModal && selectedItem && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[65] flex items-center justify-center p-4 overflow-y-auto">
+          <form
+            onSubmit={handleSaveDetails}
+            className={`rounded-2xl border max-w-lg w-full shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-150 ${isDarkMode
+              ? "bg-slate-900 border-slate-800 text-slate-100"
+              : "bg-white border-slate-200 text-slate-900"
+              }`}
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-teal-50 dark:bg-teal-950/60 text-[#097391] flex items-center justify-center">
+                  <Edit3 className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-base">Edit Lead Details</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {selectedItem.fullName} • {selectedItem.companyName}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowEditModal(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5 max-h-[70vh] overflow-y-auto">
+              <div>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
+                  Contact Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editForm.fullName}
+                  onChange={(e) => setEditForm({ ...editForm, fullName: e.target.value })}
+                  className={`w-full h-9 px-3 rounded-xl border text-xs focus:outline-none focus:border-teal-500 ${isDarkMode
+                    ? "bg-slate-800 border-slate-700 text-slate-100"
+                    : "bg-white border-slate-200 text-slate-800"
+                    }`}
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
+                  Title / Role
+                </label>
+                <input
+                  type="text"
+                  value={editForm.title}
+                  onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
+                  placeholder="e.g. CTO"
+                  className={`w-full h-9 px-3 rounded-xl border text-xs focus:outline-none focus:border-teal-500 ${isDarkMode
+                    ? "bg-slate-800 border-slate-700 text-slate-100"
+                    : "bg-white border-slate-200 text-slate-800"
+                    }`}
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
+                  Email
+                </label>
+                <input
+                  type="text"
+                  value={editForm.email}
+                  onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                  placeholder="name@company.com"
+                  className={`w-full h-9 px-3 rounded-xl border text-xs focus:outline-none focus:border-teal-500 ${isDarkMode
+                    ? "bg-slate-800 border-slate-700 text-slate-100"
+                    : "bg-white border-slate-200 text-slate-800"
+                    }`}
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
+                  Phone
+                </label>
+                <input
+                  type="text"
+                  value={editForm.phone}
+                  onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
+                  placeholder="Phone number"
+                  className={`w-full h-9 px-3 rounded-xl border text-xs focus:outline-none focus:border-teal-500 ${isDarkMode
+                    ? "bg-slate-800 border-slate-700 text-slate-100"
+                    : "bg-white border-slate-200 text-slate-800"
+                    }`}
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
+                  Company
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editForm.companyName}
+                  onChange={(e) => setEditForm({ ...editForm, companyName: e.target.value })}
+                  placeholder="Company name"
+                  className={`w-full h-9 px-3 rounded-xl border text-xs focus:outline-none focus:border-teal-500 ${isDarkMode
+                    ? "bg-slate-800 border-slate-700 text-slate-100"
+                    : "bg-white border-slate-200 text-slate-800"
+                    }`}
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
+                  Industry
+                </label>
+                <input
+                  type="text"
+                  value={editForm.industry}
+                  onChange={(e) => setEditForm({ ...editForm, industry: e.target.value })}
+                  placeholder="e.g. EdTech"
+                  className={`w-full h-9 px-3 rounded-xl border text-xs focus:outline-none focus:border-teal-500 ${isDarkMode
+                    ? "bg-slate-800 border-slate-700 text-slate-100"
+                    : "bg-white border-slate-200 text-slate-800"
+                    }`}
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
+                  Callback Schedule
+                </label>
+                <input
+                  type="text"
+                  value={editForm.callbackAt}
+                  onChange={(e) => setEditForm({ ...editForm, callbackAt: e.target.value })}
+                  placeholder="e.g. Tomorrow 3:00 PM"
+                  className={`w-full h-9 px-3 rounded-xl border text-xs focus:outline-none focus:border-teal-500 ${isDarkMode
+                    ? "bg-slate-800 border-slate-700 text-slate-100"
+                    : "bg-white border-slate-200 text-slate-800"
+                    }`}
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
+                  Pricing / Quote
+                </label>
+                <input
+                  type="text"
+                  value={editForm.quoteAmount}
+                  onChange={(e) => setEditForm({ ...editForm, quoteAmount: e.target.value })}
+                  placeholder="e.g. ₹45,000 / mo"
+                  className={`w-full h-9 px-3 rounded-xl border text-xs focus:outline-none focus:border-teal-500 ${isDarkMode
+                    ? "bg-slate-800 border-slate-700 text-slate-100"
+                    : "bg-white border-slate-200 text-slate-800"
+                    }`}
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 block mb-1">
+                  Source
+                </label>
+                <input
+                  type="text"
+                  value={editForm.leadSource}
+                  onChange={(e) => setEditForm({ ...editForm, leadSource: e.target.value })}
+                  placeholder="e.g. PiBi Prospect AI"
+                  className={`w-full h-9 px-3 rounded-xl border text-xs focus:outline-none focus:border-teal-500 ${isDarkMode
+                    ? "bg-slate-800 border-slate-700 text-slate-100"
+                    : "bg-white border-slate-200 text-slate-800"
+                    }`}
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/90">
+              <button
+                type="button"
+                onClick={() => setShowEditModal(false)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-[#097391] hover:bg-[#075f78] text-white shadow-xs cursor-pointer flex items-center gap-1.5"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>Save Changes</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Stage Transition Description Modal */}
       {pendingMove && (() => {
@@ -1562,58 +1298,12 @@ export default function MarketingStageBoard({
               </button>
             </div>
 
-            {/* Gmail Connection Banner */}
-            {!isGmailConnected ? (
-              <div className="bg-[#fffbeb] border-b border-amber-200/80 px-5 py-3 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-start gap-2.5">
-                  <AlertCircle className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
-                  <div>
-                    <p className="text-xs font-bold text-amber-900">Gmail not connected</p>
-                    <p className="text-[11px] text-amber-700">
-                      Authorize Gmail to send emails from this CRM.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleConnectGmail}
-                  className="inline-flex items-center gap-1.5 bg-[#e67e22] hover:bg-[#d35400] text-white text-xs font-bold px-3.5 py-1.5 rounded-lg shadow-2xs transition-colors cursor-pointer"
-                >
-                  <Mail className="w-3.5 h-3.5" />
-                  <span>Connect Gmail</span>
-                </button>
-              </div>
-            ) : (
-              <div className="bg-emerald-50 dark:bg-emerald-950/50 border-b border-emerald-200 dark:border-emerald-800 px-5 py-2.5 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
-                  <Check className="w-4 h-4 text-emerald-600" />
-                  <span>
-                    Gmail connected{gmailEmail ? ` (${gmailEmail})` : ""} — ready to send
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleDisconnectGmail}
-                  className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
-                >
-                  Disconnect
-                </button>
-              </div>
-            )}
-
-            {/* Error / Setup Notice */}
+            {/* Error Notice */}
             {emailError && (
               <div className="bg-red-50 dark:bg-red-950/40 border-b border-red-200 dark:border-red-900 px-5 py-2.5 text-xs text-red-700 dark:text-red-300 flex items-start justify-between gap-2">
                 <div className="flex items-start gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-500" />
-                  <div className="space-y-1">
-                    <p className="font-medium leading-relaxed">{emailError}</p>
-                    {!isGmailConfigured && gmailRedirectUri && (
-                      <p className="text-[11px] text-red-600 dark:text-red-400 font-mono">
-                        Redirect URI: {gmailRedirectUri}
-                      </p>
-                    )}
-                  </div>
+                  <p className="font-medium leading-relaxed">{emailError}</p>
                 </div>
                 <button
                   type="button"
@@ -1696,11 +1386,8 @@ export default function MarketingStageBoard({
             >
               <button
                 type="submit"
-                disabled={emailSending || !emailTo.trim() || !isGmailConnected}
-                className={`px-4 py-1.5 rounded-lg text-xs font-semibold text-white transition-all cursor-pointer flex items-center gap-1.5 ${isGmailConnected
-                  ? "bg-blue-600 hover:bg-blue-700 shadow-2xs"
-                  : "bg-blue-400"
-                  } disabled:opacity-50`}
+                disabled={emailSending || !emailTo.trim()}
+                className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 shadow-2xs transition-all cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
               >
                 {emailSending && <RefreshCw className="w-3 h-3 animate-spin" />}
                 <span>{emailSending ? "Sending..." : "Send"}</span>

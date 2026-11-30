@@ -1,3 +1,7 @@
+import { desc, eq, sql } from "drizzle-orm";
+import { getDb } from "../../db/index.js";
+import { crmRecords, marketingStageHistory, marketingStageLeads, prospects } from "../../db/schema.js";
+import { ensureDatabaseSeeded } from "../../db/seed.js";
 import { ProspectService } from "./prospectService.js";
 import fs from "fs";
 import path from "path";
@@ -62,22 +66,137 @@ function syncDirectlyToCrmProject(leadRecord) {
   return false;
 }
 
-// In-memory CRM database simulator representing your existing CRM's leads table
-export const CRM_SIMULATED_DATABASE = [
-  {
-    crmRecordId: "crm_lead_001",
-    email: "existing.client@acme.com",
-    fullName: "Arthur Pendelton",
-    company: "Acme Corp",
-    status: "Customer"
+function rowToCrmRecord(row) {
+  if (!row) return null;
+  return {
+    crmRecordId: row.crmRecordId,
+    prospectId: row.prospectId || null,
+    entityType: row.entityType,
+    leadName: row.leadName,
+    fullName: row.fullName,
+    firstName: row.firstName,
+    lastName: row.lastName,
+    companyName: row.companyName,
+    company: row.company,
+    email: row.email,
+    phone: row.phone,
+    designation: row.designation,
+    title: row.title,
+    linkedinUrl: row.linkedinUrl,
+    leadScore: row.leadScore,
+    notes: row.notes,
+    leadSource: row.leadSource,
+    signalsSummary: row.signalsSummary,
+    assignedOwner: row.assignedOwner,
+    status: row.status,
+    createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : row.createdAt,
+    updatedAt: row.updatedAt instanceof Date ? row.updatedAt.toISOString() : row.updatedAt
+  };
+}
+
+async function ensureMarketingStageLead(db, params) {
+  const {
+    prospectId,
+    prospect,
+    fullName,
+    companyName,
+    industry,
+    email,
+    phone,
+    designation,
+    leadScore,
+    notesText
+  } = params;
+
+  let existingLead = null;
+
+  if (prospectId) {
+    const rows = await db
+      .select()
+      .from(marketingStageLeads)
+      .where(eq(marketingStageLeads.prospectId, prospectId))
+      .limit(1);
+    if (rows.length > 0) existingLead = rows[0];
   }
-];
+
+  if (!existingLead && email) {
+    const rows = await db
+      .select()
+      .from(marketingStageLeads)
+      .where(sql`lower(${marketingStageLeads.email}) = lower(${email})`)
+      .limit(1);
+    if (rows.length > 0) existingLead = rows[0];
+  }
+
+  const isUnlocked = Boolean(prospect?.contact?.isUnlocked ?? prospect?.isUnlocked ?? false);
+
+  if (existingLead) {
+    if ((isUnlocked && !existingLead.isUnlocked) || (prospectId && !existingLead.prospectId)) {
+      await db
+        .update(marketingStageLeads)
+        .set({
+          prospectId: existingLead.prospectId || prospectId || null,
+          isUnlocked: existingLead.isUnlocked || isUnlocked,
+          updatedAt: new Date()
+        })
+        .where(eq(marketingStageLeads.id, existingLead.id));
+    }
+    return existingLead;
+  }
+
+  let leadId = prospectId
+    ? prospectId
+    : `lead_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+
+  if (prospectId) {
+    const idCheck = await db
+      .select({ id: marketingStageLeads.id })
+      .from(marketingStageLeads)
+      .where(eq(marketingStageLeads.id, leadId))
+      .limit(1);
+    if (idCheck.length > 0) {
+      leadId = `lead_${prospectId}_${Date.now().toString().slice(-4)}`;
+    }
+  }
+
+  const [created] = await db
+    .insert(marketingStageLeads)
+    .values({
+      id: leadId,
+      prospectId: prospectId || null,
+      fullName,
+      title: designation || "Decision Maker",
+      companyName,
+      industry: industry || "",
+      leadSource: prospect?.leadSource || "PiBi Prospect AI",
+      phone: phone || "",
+      email: email || "",
+      isUnlocked,
+      icpScore: Number(leadScore) || 85,
+      stage: "new_leads",
+      note: notesText || "",
+      quoteAmount: "",
+      callbackAt: ""
+    })
+    .returning();
+
+  await db.insert(marketingStageHistory).values({
+    leadId: created.id,
+    stage: "new_leads",
+    note: "Added to New Leads via Push to CRM"
+  });
+
+  return created;
+}
 
 export class CrmBridgeService {
   /**
    * Push a prospect into CRM as a Lead or Contact
    */
   static async pushToCrm(params) {
+    await ensureDatabaseSeeded();
+    const db = getDb();
+
     const {
       prospectId,
       prospectData,
@@ -85,11 +204,11 @@ export class CrmBridgeService {
       assignedOwner = "Unassigned (Round Robin)",
       deduplicationStrategy = "skip_if_exists", // "skip_if_exists" | "update_existing" | "force_create"
       webhookUrl = null
-    } = params;
+    } = params || {};
 
     let prospect = null;
     if (prospectId) {
-      prospect = ProspectService.getRawProspectById(prospectId);
+      prospect = await ProspectService.getRawProspectById(prospectId);
     } else if (prospectData) {
       prospect = prospectData;
     }
@@ -101,96 +220,167 @@ export class CrmBridgeService {
       };
     }
 
-    const email = prospect.contact?.workEmail || prospect.email;
-    const phone = prospect.contact?.phone || prospect.phone;
-    const fullName = prospect.fullName || `${prospect.firstName} ${prospect.lastName}`;
+    const email = prospect.contact?.workEmail || prospect.email || "";
+    const phone = prospect.contact?.phone || prospect.phone || "";
+    const fullName = prospect.fullName || `${prospect.firstName || ""} ${prospect.lastName || ""}`.trim() || "New Prospect";
     const companyName = prospect.company?.name || prospect.companyName || "Unknown Company";
+    const industry = prospect.industry || prospect.company?.industry || "";
+    const designation = prospect.title || "";
+    const linkedinUrl = prospect.linkedinUrl || "";
+    const leadScore = Number(prospect.icpScore) || 90;
+    const notesText = prospect.icpReason || prospect.signals?.map(s => s.title).join("; ") || "Generated by PiBi Prospect AI";
+    const signalsSummary = prospect.signals?.map(s => s.title).join("; ") || "Direct Search";
 
-    // Deduplication Check
-    const existingIndex = CRM_SIMULATED_DATABASE.findIndex(
-      record => record.email && email && record.email.toLowerCase() === email.toLowerCase()
-    );
+    // Deduplication Check in PostgreSQL
+    let existing = null;
+    if (email) {
+      const byEmail = await db
+        .select()
+        .from(crmRecords)
+        .where(sql`lower(${crmRecords.email}) = lower(${email})`)
+        .limit(1);
+      if (byEmail.length > 0) existing = byEmail[0];
+    }
+    if (!existing && prospectId) {
+      const byProspect = await db
+        .select()
+        .from(crmRecords)
+        .where(eq(crmRecords.prospectId, prospectId))
+        .limit(1);
+      if (byProspect.length > 0) existing = byProspect[0];
+    }
 
     let syncResult = {};
 
-    if (existingIndex !== -1 && deduplicationStrategy === "skip_if_exists") {
-      const existing = CRM_SIMULATED_DATABASE[existingIndex];
-      if (prospectId && prospect.crmStatus) {
-        prospect.crmStatus.isSynced = true;
-        prospect.crmStatus.syncedLeadId = existing.crmRecordId;
-        prospect.crmStatus.syncedAt = new Date().toISOString();
+    if (existing && deduplicationStrategy === "skip_if_exists") {
+      if (prospectId) {
+        await db
+          .update(prospects)
+          .set({
+            isSynced: true,
+            syncedLeadId: existing.crmRecordId,
+            syncedAt: new Date(),
+            updatedAt: new Date()
+          })
+          .where(eq(prospects.id, prospectId));
       }
+
+      const formattedExisting = rowToCrmRecord(existing);
       syncResult = {
         success: true,
         action: "skipped_duplicate",
         message: `Prospect already exists in CRM with ID ${existing.crmRecordId} (${existing.email}).`,
         crmRecordId: existing.crmRecordId,
-        existingRecord: existing,
-        record: existing
+        existingRecord: formattedExisting,
+        record: formattedExisting
       };
-    } else if (existingIndex !== -1 && deduplicationStrategy === "update_existing") {
-      const existing = CRM_SIMULATED_DATABASE[existingIndex];
-      existing.fullName = fullName;
-      existing.title = prospect.title;
-      existing.phone = phone;
-      existing.updatedAt = new Date().toISOString();
+    } else if (existing && deduplicationStrategy === "update_existing") {
+      const [updated] = await db
+        .update(crmRecords)
+        .set({
+          prospectId: existing.prospectId || prospectId || null,
+          fullName,
+          leadName: fullName,
+          firstName: prospect.firstName || existing.firstName || "",
+          lastName: prospect.lastName || existing.lastName || "",
+          companyName,
+          company: companyName,
+          phone,
+          title: designation,
+          designation,
+          linkedinUrl,
+          leadScore,
+          notes: notesText,
+          signalsSummary,
+          updatedAt: new Date()
+        })
+        .where(eq(crmRecords.crmRecordId, existing.crmRecordId))
+        .returning();
 
-      if (prospectId && prospect.crmStatus) {
-        prospect.crmStatus.isSynced = true;
-        prospect.crmStatus.syncedLeadId = existing.crmRecordId;
-        prospect.crmStatus.syncedAt = new Date().toISOString();
+      if (prospectId) {
+        await db
+          .update(prospects)
+          .set({
+            isSynced: true,
+            syncedLeadId: updated.crmRecordId,
+            syncedAt: new Date(),
+            updatedAt: new Date()
+          })
+          .where(eq(prospects.id, prospectId));
       }
 
+      const formattedUpdated = rowToCrmRecord(updated);
       syncResult = {
         success: true,
         action: "updated_existing",
-        message: `Updated existing CRM record ${existing.crmRecordId}.`,
-        crmRecordId: existing.crmRecordId,
-        record: existing
+        message: `Updated existing CRM record ${updated.crmRecordId}.`,
+        crmRecordId: updated.crmRecordId,
+        record: formattedUpdated
       };
     } else {
-      // Create new Lead/Contact record
-      const newRecordId = `crm_${targetEntity.toLowerCase()}_${Date.now().toString().slice(-6)}`;
-      const newRecord = {
-        crmRecordId: newRecordId,
-        entityType: targetEntity,
-        // Standard CRM Lead mapping
-        leadName: fullName,
-        fullName,
-        firstName: prospect.firstName,
-        lastName: prospect.lastName,
-        companyName,
-        company: companyName,
-        email,
-        phone,
-        designation: prospect.title || "",
-        title: prospect.title || "",
-        linkedinUrl: prospect.linkedinUrl || "",
-        leadScore: prospect.icpScore || 90,
-        notes: prospect.icpReason || prospect.signals?.map(s => s.title).join("; ") || "Generated by PiBi Prospect AI",
-        leadSource: "PiBi Prospect AI",
-        signalsSummary: prospect.signals?.map(s => s.title).join("; ") || "Direct Search",
-        assignedOwner,
-        createdAt: new Date().toISOString()
-      };
+      // Create new Lead/Contact record in PostgreSQL
+      const newRecordId = `crm_${targetEntity.toLowerCase()}_${Date.now().toString().slice(-6)}_${Math.random().toString(36).slice(2, 5)}`;
+      const [inserted] = await db
+        .insert(crmRecords)
+        .values({
+          crmRecordId: newRecordId,
+          prospectId: prospectId || null,
+          entityType: targetEntity,
+          leadName: fullName,
+          fullName,
+          firstName: prospect.firstName || "",
+          lastName: prospect.lastName || "",
+          companyName,
+          company: companyName,
+          email,
+          phone,
+          designation,
+          title: designation,
+          linkedinUrl,
+          leadScore,
+          notes: notesText,
+          leadSource: "PiBi Prospect AI",
+          signalsSummary,
+          assignedOwner,
+          status: "New"
+        })
+        .returning();
 
-      CRM_SIMULATED_DATABASE.push(newRecord);
-
-      // Update in-memory prospect store if prospectId was passed
-      if (prospectId && prospect.crmStatus) {
-        prospect.crmStatus.isSynced = true;
-        prospect.crmStatus.syncedLeadId = newRecordId;
-        prospect.crmStatus.syncedAt = new Date().toISOString();
+      if (prospectId) {
+        await db
+          .update(prospects)
+          .set({
+            isSynced: true,
+            syncedLeadId: newRecordId,
+            syncedAt: new Date(),
+            updatedAt: new Date()
+          })
+          .where(eq(prospects.id, prospectId));
       }
 
+      const formattedInserted = rowToCrmRecord(inserted);
       syncResult = {
         success: true,
         action: "created",
         message: `Successfully created new ${targetEntity} in CRM.`,
         crmRecordId: newRecordId,
-        record: newRecord
+        record: formattedInserted
       };
     }
+
+    // Ensure lead also exists in Marketing Stage New Leads column in DB
+    await ensureMarketingStageLead(db, {
+      prospectId,
+      prospect,
+      fullName,
+      companyName,
+      industry,
+      email,
+      phone,
+      designation,
+      leadScore,
+      notesText
+    });
 
     // Guarantee persistence directly into crm-prospect
     const crmLeadPayload = {
@@ -202,15 +392,15 @@ export class CrmBridgeService {
       phone,
       company: companyName,
       companyName,
-      industry: prospect.industry || prospect.company?.industry || "",
-      linkedIn: prospect.linkedinUrl || "",
-      linkedinUrl: prospect.linkedinUrl || "",
+      industry,
+      linkedIn: linkedinUrl,
+      linkedinUrl,
       status: "New", // Pushes directly into the "New" column of the Leads tab in crm-prospect
       source: "PiBi Prospect AI",
       leadSource: "PiBi Prospect AI",
-      description: prospect.icpReason || prospect.signals?.map(s => s.title).join("; ") || "Generated by PiBi Prospect AI",
-      notes: prospect.icpReason || prospect.signals?.map(s => s.title).join("; ") || "Generated by PiBi Prospect AI",
-      leadScore: prospect.icpScore || 90,
+      description: notesText,
+      notes: notesText,
+      leadScore,
       user_email: "admin@pibi.io",
       session: { user: { email: "admin@pibi.io" } },
       event: "lead.created",
@@ -241,11 +431,19 @@ export class CrmBridgeService {
   /**
    * Retrieve list of leads currently in the CRM
    */
-  static getCrmRecords() {
+  static async getCrmRecords() {
+    await ensureDatabaseSeeded();
+    const db = getDb();
+    const rows = await db
+      .select()
+      .from(crmRecords)
+      .orderBy(desc(crmRecords.createdAt));
+
+    const records = rows.map(rowToCrmRecord);
     return {
       success: true,
-      total: CRM_SIMULATED_DATABASE.length,
-      records: CRM_SIMULATED_DATABASE
+      total: records.length,
+      records
     };
   }
 

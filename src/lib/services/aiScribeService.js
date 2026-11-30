@@ -5,7 +5,7 @@ export class AiScribeService {
    * Generate hyper-personalized sales outreach emails (LeadIQ Scribe equivalent)
    */
   static async generatePitch(prospectId, options = {}) {
-    const rawProspect = ProspectService.getRawProspectById(prospectId);
+    const rawProspect = await ProspectService.getRawProspectById(prospectId);
     if (!rawProspect) {
       return { success: false, error: `Prospect with ID ${prospectId} not found.` };
     }

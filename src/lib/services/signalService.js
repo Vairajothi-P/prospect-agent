@@ -1,10 +1,10 @@
-import { prospectStore } from "../data/prospectsData.js";
+import { ProspectService } from "./prospectService.js";
 
 export class SignalService {
   /**
-   * Get all active buying signals across prospects and companies
+   * Get all active buying signals across prospects and companies from PostgreSQL
    */
-  static getSignals(params = {}) {
+  static async getSignals(params = {}) {
     const {
       type = null,
       weight = null,
@@ -12,9 +12,10 @@ export class SignalService {
       limit = 20
     } = params;
 
+    const allProspects = await ProspectService.loadAllProspectsFromDb();
     let allSignals = [];
 
-    for (const prospect of prospectStore) {
+    for (const prospect of allProspects) {
       if (prospect.signals && prospect.signals.length > 0) {
         for (const sig of prospect.signals) {
           allSignals.push({
@@ -45,22 +46,18 @@ export class SignalService {
       }
     }
 
-    // Filter by type if requested
     if (type) {
       allSignals = allSignals.filter(s => s.type.toLowerCase() === type.toLowerCase());
     }
 
-    // Filter by weight if requested ('critical', 'high', 'medium')
     if (weight) {
       allSignals = allSignals.filter(s => s.weight.toLowerCase() === weight.toLowerCase());
     }
 
-    // Filter by company if requested
     if (company_id) {
       allSignals = allSignals.filter(s => s.company.id === company_id);
     }
 
-    // Sort by date descending (newest first)
     allSignals.sort((a, b) => new Date(b.date) - new Date(a.date));
 
     const limitNum = Math.max(1, Math.min(100, parseInt(limit, 10) || 20));

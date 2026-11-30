@@ -48,7 +48,7 @@ export async function GET(request) {
   }
 
   try {
-    const records = CrmBridgeService.getCrmRecords();
+    const records = await CrmBridgeService.getCrmRecords();
     return NextResponse.json(records);
   } catch (err) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });

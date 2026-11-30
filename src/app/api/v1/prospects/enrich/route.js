@@ -14,7 +14,7 @@ export async function POST(request) {
 
     // Batch enrichment
     if (Array.isArray(prospect_ids) && prospect_ids.length > 0) {
-      const batchResult = EnrichmentService.batchEnrich(prospect_ids);
+      const batchResult = await EnrichmentService.batchEnrich(prospect_ids);
       return NextResponse.json(batchResult);
     }
 
@@ -26,7 +26,7 @@ export async function POST(request) {
       );
     }
 
-    const result = EnrichmentService.enrichProspect(prospect_id, requested_fields);
+    const result = await EnrichmentService.enrichProspect(prospect_id, requested_fields);
     if (!result.success) {
       return NextResponse.json(result, { status: 404 });
     }

@@ -11,7 +11,7 @@ export async function GET(request, context) {
   try {
     const params = await context.params;
     const { id } = params;
-    const prospect = ProspectService.getProspectById(id);
+    const prospect = await ProspectService.getProspectById(id);
 
     if (!prospect) {
       return NextResponse.json(
