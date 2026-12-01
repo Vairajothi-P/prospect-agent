@@ -52,16 +52,23 @@ export class EnrichmentService {
       })
       .where(eq(prospectsTable.id, prospectId));
 
-    // Also unlock any linked Marketing Stage lead card
-    await db
-      .update(marketingStageLeads)
-      .set({
-        isUnlocked: true,
-        email: rawProspect.contact.workEmail,
-        phone: rawProspect.contact.phone,
-        updatedAt: now
-      })
+    // Also unlock any linked Marketing Stage lead card without overwriting customized contact info
+    const linkedLeads = await db
+      .select()
+      .from(marketingStageLeads)
       .where(eq(marketingStageLeads.prospectId, prospectId));
+
+    for (const linked of linkedLeads) {
+      await db
+        .update(marketingStageLeads)
+        .set({
+          isUnlocked: true,
+          email: linked.isUnlocked && linked.email ? linked.email : rawProspect.contact.workEmail,
+          phone: linked.isUnlocked && linked.phone ? linked.phone : rawProspect.contact.phone,
+          updatedAt: now
+        })
+        .where(eq(marketingStageLeads.id, linked.id));
+    }
 
     return {
       success: true,

@@ -27,7 +27,10 @@ import {
   Bold,
   Italic,
   Underline,
-  Paperclip
+  Paperclip,
+  ArrowUpRight,
+  ArrowDownLeft,
+  Bell
 } from "lucide-react";
 
 const STAGES = [
@@ -106,6 +109,12 @@ export default function MarketingStageBoard({
   const [emailStyles, setEmailStyles] = useState({ bold: false, italic: false, underline: false });
   const [attachedFileName, setAttachedFileName] = useState("");
   const [emailAttachmentData, setEmailAttachmentData] = useState(null);
+  const [syncingReplies, setSyncingReplies] = useState(false);
+  const [replySyncStatus, setReplySyncStatus] = useState(null);
+  const [selectedActivity, setSelectedActivity] = useState(null);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState(null);
 
   // Pending Stage Move Modal State (requires description before moving)
   const [pendingMove, setPendingMove] = useState(null); // { itemId, targetStageId } | null
@@ -137,6 +146,88 @@ export default function MarketingStageBoard({
     }
   };
 
+  const handleSyncCallbackReplies = async (leadId, { silent = false } = {}) => {
+    if (!leadId) return;
+    setSyncingReplies(true);
+    if (!silent) {
+      setReplySyncStatus(null);
+    }
+    try {
+      const res = await fetch("/api/v1/email/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ leadId })
+      });
+      const data = await res.json();
+      if (data.lead) {
+        setDbItems(prev => prev.map(item => (item.id === leadId ? data.lead : item)));
+      }
+      if (data.newRepliesCount > 0) {
+        setReplySyncStatus({
+          type: "success",
+          text: `${data.newRepliesCount} new email ${data.newRepliesCount === 1 ? "reply" : "replies"} synced`
+        });
+      } else if (!silent) {
+        if (!data.success && data.error) {
+          setReplySyncStatus({ type: "error", text: data.error });
+        } else if (data.skipped && data.reason) {
+          setReplySyncStatus({ type: "info", text: data.reason });
+        } else {
+          setReplySyncStatus({ type: "info", text: "Inbox checked — no new replies yet." });
+        }
+      }
+    } catch (err) {
+      if (!silent) {
+        setReplySyncStatus({ type: "error", text: err.message || "Failed to sync email replies." });
+      }
+    } finally {
+      setSyncingReplies(false);
+    }
+  };
+
+  const handleMarkReplyRead = async (leadId, emailLogId = null) => {
+    if (!leadId) return;
+    try {
+      const res = await fetch("/api/v1/email/sync", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ leadId, emailLogId })
+      });
+      const data = await res.json();
+      if (data.success && data.lead) {
+        setDbItems(prev => prev.map(item => (item.id === leadId ? data.lead : item)));
+      }
+    } catch (err) {
+      console.error("Failed to mark email notifications read:", err);
+    }
+  };
+
+  const openCallbackLeadId = useMemo(() => {
+    if (!selectedItemId) return null;
+    const item = dbItems.find((i) => i.id === selectedItemId);
+    return item?.stage === "callback" ? item.id : null;
+  }, [dbItems, selectedItemId]);
+
+  useEffect(() => {
+    if (!openCallbackLeadId) return;
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch("/api/v1/email/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ leadId: openCallbackLeadId })
+        });
+        const data = await res.json();
+        if (data.lead) {
+          setDbItems((prev) =>
+            prev.map((item) => (item.id === openCallbackLeadId ? data.lead : item))
+          );
+        }
+      } catch (_) { }
+    }, 25000);
+    return () => clearInterval(timer);
+  }, [openCallbackLeadId]);
+
   // Load persisted stage leads from PostgreSQL via API
   useEffect(() => {
     let cancelled = false;
@@ -160,20 +251,22 @@ export default function MarketingStageBoard({
     };
   }, [prospects]);
 
-  // Overlay live prospect contact unlock status if enriched in parent view
+  // Overlay live prospect contact unlock status if enriched in parent view (without overwriting edited DB fields)
   const stageItems = useMemo(() => {
     if (!prospects || prospects.length === 0) return dbItems;
     return dbItems.map((item) => {
       const lookupId = item.prospectId || item.id;
       const match = prospects.find((p) => p.id === lookupId);
       if (!match) return item;
-      const unlocked = Boolean(item.isUnlocked || match.contact?.isUnlocked);
-      return {
-        ...item,
-        phone: unlocked ? (match.contact?.phone || item.phone) : item.phone,
-        email: unlocked ? (match.contact?.workEmail || item.email) : item.email,
-        isUnlocked: unlocked
-      };
+      if (!item.isUnlocked && match.contact?.isUnlocked) {
+        return {
+          ...item,
+          phone: match.contact?.phone || item.phone,
+          email: match.contact?.workEmail || item.email,
+          isUnlocked: true
+        };
+      }
+      return item;
     });
   }, [dbItems, prospects]);
 
@@ -259,10 +352,20 @@ export default function MarketingStageBoard({
   const handleOpenDetails = (item) => {
     setSelectedItemId(item.id);
     setShowEditModal(false);
+    setReplySyncStatus(null);
+    setSelectedActivity(null);
+    setShowNotifications(false);
+    const hasSentOrValidEmail =
+      (item.email && item.email.includes("@") && !item.email.includes("***")) ||
+      (item.emailActivities || []).length > 0;
+    if (item.stage === "callback" && hasSentOrValidEmail) {
+      handleSyncCallbackReplies(item.id, { silent: true });
+    }
   };
 
   const handleOpenEditModal = (item) => {
     if (!item) return;
+    setEditError(null);
     setEditForm({
       fullName: item.fullName || "",
       title: item.title || "",
@@ -280,7 +383,9 @@ export default function MarketingStageBoard({
 
   const handleSaveDetails = async (e) => {
     e?.preventDefault();
-    if (!selectedItemId) return;
+    if (!selectedItemId || savingEdit) return;
+    setEditError(null);
+    setSavingEdit(true);
 
     try {
       const res = await fetch(`/api/v1/marketing-stages/${encodeURIComponent(selectedItemId)}`, {
@@ -301,12 +406,17 @@ export default function MarketingStageBoard({
         })
       });
       const data = await res.json();
-      if (data.success && data.lead) {
-        setDbItems(prev => prev.map(item => (item.id === selectedItemId ? data.lead : item)));
+      if (!res.ok || !data.success || !data.lead) {
+        setEditError(data.error || "Failed to save lead details.");
+        return;
       }
+      setDbItems(prev => prev.map(item => (item.id === selectedItemId ? data.lead : item)));
       setShowEditModal(false);
     } catch (err) {
       console.error("Failed to save lead details:", err);
+      setEditError(err.message || "Network error while saving lead details.");
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -651,6 +761,61 @@ export default function MarketingStageBoard({
         const currentStageObj = STAGES.find(s => s.id === selectedItem.stage) || STAGES[0];
         const stageHistory = selectedItem.history || [];
         const isNewLeadsStage = selectedItem.stage === "new_leads";
+        const isCallbackStage = selectedItem.stage === "callback";
+        const callbackEmailActivities = isCallbackStage ? (selectedItem.emailActivities || []) : [];
+        const sentEmailCount = callbackEmailActivities.filter(e => e.direction !== "received").length;
+        const receivedEmailCount = callbackEmailActivities.filter(e => e.direction === "received").length;
+        const receivedEmailReplies = callbackEmailActivities.filter(e => e.direction === "received");
+        const unreadReplyCount = receivedEmailReplies.filter(e => !e.isRead).length;
+
+        const callbackTimeline = isCallbackStage
+          ? (() => {
+              const emailEvents = callbackEmailActivities
+                .map((e) => ({
+                  kind: "email",
+                  emailId: e.id,
+                  key: `email_${e.id}`,
+                  direction: e.direction || "sent",
+                  at: e.sentAt,
+                  subject: e.subject || "(No Subject)",
+                  body: e.body || "",
+                  fromEmail: e.fromEmail || "",
+                  toEmail: e.toEmail || "",
+                  isRead: Boolean(e.isRead)
+                }))
+                .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
+
+              if (emailEvents.length > 0 && emailEvents[0].direction !== "received") {
+                return [
+                  {
+                    kind: "waiting",
+                    key: `waiting_${emailEvents[0].emailId || emailEvents[0].at}`,
+                    at: emailEvents[0].at,
+                    toEmail: emailEvents[0].toEmail || selectedItem.email || "Lead",
+                    subject: emailEvents[0].subject
+                  },
+                  ...emailEvents
+                ];
+              }
+
+              return emailEvents;
+            })()
+          : [];
+
+        const nonEmailStageHistory = stageHistory.filter((entry) => {
+          const noteLower = (entry.note || "").toLowerCase();
+          return !noteLower.startsWith("sent email:") && !noteLower.startsWith("email received:");
+        });
+
+        const displayedTimeline = isCallbackStage
+          ? callbackTimeline
+          : nonEmailStageHistory.map((entry, idx) => ({
+              kind: "stage",
+              key: `stage_${entry.id || entry.at}_${idx}`,
+              stage: entry.stage,
+              at: entry.at,
+              note: entry.note
+            }));
 
         return (
           <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
@@ -662,7 +827,7 @@ export default function MarketingStageBoard({
                 }`}
             >
               {/* Top Header */}
-              <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
+              <div className="relative z-20 flex items-center justify-between px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
                 <div className="flex items-center gap-3.5 min-w-0">
                   <div className="w-11 h-11 rounded-full bg-gradient-to-br from-[#097391] to-[#0d9488] text-white font-bold flex items-center justify-center text-base shrink-0 shadow-xs">
                     {(selectedItem.fullName || "L").charAt(0).toUpperCase()}
@@ -686,12 +851,187 @@ export default function MarketingStageBoard({
                   </div>
                 </div>
 
-                {/* Top Right Actions: Email (hidden on New Leads), Edit, Delete, Close */}
+                {/* Top Right Actions: Notification Bell (Callback), Email (hidden on New Leads), Edit, Delete, Close */}
                 <div className="flex items-center gap-2 shrink-0">
+                  {isCallbackStage && (
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextOpen = !showNotifications;
+                          setShowNotifications(nextOpen);
+                          if (nextOpen) {
+                            handleSyncCallbackReplies(selectedItem.id, { silent: true });
+                          }
+                        }}
+                        className={`relative p-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${showNotifications
+                          ? "border-[#097391] bg-teal-50 text-[#097391] dark:border-teal-600 dark:bg-teal-950/60 dark:text-teal-300"
+                          : isDarkMode
+                            ? "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+                            : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 shadow-2xs"
+                          }`}
+                        title="Email Reply Notifications"
+                      >
+                        <Bell
+                          className={`w-4 h-4 ${
+                            unreadReplyCount > 0
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : "text-slate-500 dark:text-slate-400"
+                          }`}
+                        />
+                        {unreadReplyCount > 0 ? (
+                          <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center shadow-xs">
+                            {unreadReplyCount}
+                          </span>
+                        ) : receivedEmailReplies.length > 0 ? (
+                          <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-500" />
+                        ) : null}
+                      </button>
+
+                      {/* Email Reply Notifications Popover */}
+                      {showNotifications && (
+                        <div
+                          className={`absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border shadow-2xl overflow-hidden z-30 animate-in fade-in zoom-in-95 duration-150 ${isDarkMode
+                            ? "bg-slate-900 border-slate-700 text-slate-100"
+                            : "bg-white border-slate-200 text-slate-900"
+                            }`}
+                        >
+                          <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <Bell className="w-3.5 h-3.5 text-[#097391]" />
+                              <span className="text-xs font-bold">
+                                Email Replies
+                              </span>
+                              {unreadReplyCount > 0 && (
+                                <span className="px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-[10px] font-bold">
+                                  {unreadReplyCount} new
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-1.5">
+                              {unreadReplyCount > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleMarkReplyRead(selectedItem.id)}
+                                  className="text-[11px] font-semibold text-[#097391] dark:text-teal-400 hover:underline px-1.5 py-0.5 cursor-pointer"
+                                >
+                                  Mark all read
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={syncingReplies}
+                                onClick={() => handleSyncCallbackReplies(selectedItem.id)}
+                                className="p-1 rounded-lg text-slate-400 hover:text-[#097391] hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                                title="Refresh replies"
+                              >
+                                <RefreshCw className={`w-3.5 h-3.5 ${syncingReplies ? "animate-spin" : ""}`} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setShowNotifications(false)}
+                                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                            {receivedEmailReplies.length === 0 ? (
+                              <div className="px-4 py-8 text-center">
+                                <Mail className="w-8 h-8 text-slate-200 dark:text-slate-700 mx-auto mb-2" />
+                                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                                  No replies received yet
+                                </p>
+                                <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
+                                  Replies to emails sent to this lead will appear here.
+                                </p>
+                                <button
+                                  type="button"
+                                  disabled={syncingReplies}
+                                  onClick={() => handleSyncCallbackReplies(selectedItem.id)}
+                                  className="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-[#097391] dark:text-teal-400 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                                >
+                                  <RefreshCw className={`w-3 h-3 ${syncingReplies ? "animate-spin" : ""}`} />
+                                  <span>{syncingReplies ? "Checking inbox..." : "Check for replies"}</span>
+                                </button>
+                              </div>
+                            ) : (
+                              receivedEmailReplies.map((reply) => (
+                                <button
+                                  key={`notif_${reply.id}`}
+                                  type="button"
+                                  onClick={() => {
+                                    if (!reply.isRead) {
+                                      handleMarkReplyRead(selectedItem.id, reply.id);
+                                    }
+                                    setShowNotifications(false);
+                                    setSelectedActivity({
+                                      kind: "email",
+                                      emailId: reply.id,
+                                      key: `email_${reply.id}`,
+                                      direction: "received",
+                                      at: reply.sentAt,
+                                      subject: reply.subject || "(No Subject)",
+                                      body: reply.body || "",
+                                      fromEmail: reply.fromEmail || "",
+                                      toEmail: reply.toEmail || "",
+                                      isRead: true
+                                    });
+                                  }}
+                                  className={`w-full text-left px-4 py-3 transition-colors cursor-pointer flex items-start gap-2.5 ${
+                                    !reply.isRead
+                                      ? isDarkMode
+                                        ? "bg-emerald-950/30 hover:bg-emerald-950/50"
+                                        : "bg-emerald-50/50 hover:bg-emerald-50/80"
+                                      : isDarkMode
+                                        ? "hover:bg-slate-800/70"
+                                        : "hover:bg-slate-50"
+                                  }`}
+                                >
+                                  <span
+                                    className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${
+                                      !reply.isRead
+                                        ? "bg-emerald-500"
+                                        : "bg-slate-300 dark:bg-slate-600"
+                                    }`}
+                                  />
+                                  <div className="flex-1 min-w-0">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                                        {reply.fromEmail || selectedItem.fullName}
+                                      </span>
+                                      <span className="text-[10px] text-slate-400 shrink-0">
+                                        {new Date(reply.sentAt).toLocaleString()}
+                                      </span>
+                                    </div>
+                                    <p className="text-xs font-semibold text-[#097391] dark:text-teal-400 truncate mt-0.5">
+                                      {reply.subject}
+                                    </p>
+                                    {reply.body && (
+                                      <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 mt-0.5">
+                                        {reply.body}
+                                      </p>
+                                    )}
+                                  </div>
+                                </button>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {!isNewLeadsStage && (
                     <button
                       type="button"
-                      onClick={() => handleOpenEmailModal(selectedItem)}
+                      onClick={() => {
+                        setShowNotifications(false);
+                        handleOpenEmailModal(selectedItem);
+                      }}
                       className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${isDarkMode
                         ? "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
                         : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 shadow-2xs"
@@ -704,7 +1044,10 @@ export default function MarketingStageBoard({
 
                   <button
                     type="button"
-                    onClick={() => handleOpenEditModal(selectedItem)}
+                    onClick={() => {
+                      setShowNotifications(false);
+                      handleOpenEditModal(selectedItem);
+                    }}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${isDarkMode
                       ? "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
                       : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 shadow-2xs"
@@ -728,6 +1071,7 @@ export default function MarketingStageBoard({
                     onClick={() => {
                       setSelectedItemId(null);
                       setShowEditModal(false);
+                      setShowNotifications(false);
                     }}
                     className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer ml-1"
                   >
@@ -862,47 +1206,230 @@ export default function MarketingStageBoard({
                   </div>
                 </div>
 
-                {/* Right Column: Stage History (Shown on Callback, Interest & Pricing) */}
+                {/* Right Column: Stage History (Lines + Ring Points + Clickable Activity Cards) */}
                 {!isNewLeadsStage && (
                   <div className="p-6 overflow-y-auto flex flex-col">
                     <div className="flex flex-col flex-1">
-                      <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-4">
-                        Stage History
-                      </h4>
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                            {isCallbackStage ? "Email Activity" : "Stage History"}
+                          </h4>
 
-                      {stageHistory.length === 0 ? (
+                          {isCallbackStage && (
+                            <>
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300">
+                                <ArrowUpRight className="w-3 h-3" />
+                                Sent: {sentEmailCount}
+                              </span>
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                                <ArrowDownLeft className="w-3 h-3" />
+                                Received: {receivedEmailCount}
+                              </span>
+                            </>
+                          )}
+                        </div>
+
+                        {isCallbackStage && (
+                          <button
+                            type="button"
+                            disabled={syncingReplies}
+                            onClick={() => handleSyncCallbackReplies(selectedItem.id)}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-60 ${isDarkMode
+                              ? "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+                              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 shadow-2xs"
+                              }`}
+                            title="Check inbox for email replies from this Callback lead"
+                          >
+                            <RefreshCw className={`w-3 h-3 text-[#097391] ${syncingReplies ? "animate-spin" : ""}`} />
+                            <span>{syncingReplies ? "Checking..." : "Sync Replies"}</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {isCallbackStage && replySyncStatus && (
+                        <div
+                          className={`mb-4 px-3 py-2 rounded-xl border text-[11px] font-medium flex items-center justify-between gap-2 ${
+                            replySyncStatus.type === "success"
+                              ? "border-emerald-200 bg-emerald-50/80 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                              : replySyncStatus.type === "error"
+                                ? "border-red-200 bg-red-50/80 text-red-600 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300"
+                                : "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300"
+                          }`}
+                        >
+                          <span>{replySyncStatus.text}</span>
+                          <button
+                            type="button"
+                            onClick={() => setReplySyncStatus(null)}
+                            className="opacity-70 hover:opacity-100 cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      )}
+
+                      {displayedTimeline.length === 0 ? (
                         <div className="flex-1 flex flex-col items-center justify-center text-center py-12">
-                          <Tag className="w-10 h-10 text-slate-200 dark:text-slate-700 mb-3" />
-                          <p className="text-sm text-slate-400 dark:text-slate-500 font-medium">
-                            No stage history recorded yet.
-                          </p>
+                          {isCallbackStage ? (
+                            <>
+                              <Mail className="w-10 h-10 text-slate-200 dark:text-slate-700 mb-3" />
+                              <p className="text-sm text-slate-500 dark:text-slate-400 font-medium">
+                                No email sent yet.
+                              </p>
+                              <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">
+                                Click Email above to send a mail and track reply status here.
+                              </p>
+                            </>
+                          ) : (
+                            <>
+                              <Tag className="w-10 h-10 text-slate-200 dark:text-slate-700 mb-3" />
+                              <p className="text-sm text-slate-400 dark:text-slate-500 font-medium">
+                                No stage history recorded yet.
+                              </p>
+                            </>
+                          )}
                         </div>
                       ) : (
-                        <div className="space-y-3">
-                          {stageHistory.map((entry, idx) => {
-                            const stageMeta = STAGES.find(s => s.id === entry.stage) || STAGES[0];
+                        <div className="flex flex-col">
+                          {displayedTimeline.map((entry, idx) => {
+                            const isLast = idx === displayedTimeline.length - 1;
+                            const isWaiting = entry.kind === "waiting";
+                            const isEmail = entry.kind === "email";
+                            const isReceived = isEmail && entry.direction === "received";
+                            const stageMeta =
+                              entry.kind === "stage"
+                                ? STAGES.find(s => s.id === entry.stage) || STAGES[0]
+                                : null;
+
+                            const ringClass = isWaiting
+                              ? "border-amber-500"
+                              : isEmail
+                                ? isReceived
+                                  ? "border-emerald-500"
+                                  : "border-blue-500"
+                                : idx === 0 || entry.stage === selectedItem.stage
+                                  ? "border-amber-500"
+                                  : "border-slate-300 dark:border-slate-600";
+
+                            const cardTitle = isWaiting
+                              ? "Waiting for Reply"
+                              : isEmail
+                                ? isReceived
+                                  ? "Mail Received"
+                                  : "Mail Sent"
+                                : `Stage: ${stageMeta.label}`;
+
+                            const cardHeadline = isWaiting
+                              ? `Waiting for reply from ${entry.toEmail}`
+                              : isEmail
+                                ? entry.subject
+                                : entry.note || `Moved to ${stageMeta.label}`;
+
+                            const badgeText = isWaiting
+                              ? "Pending Reply"
+                              : isEmail
+                                ? isReceived
+                                  ? "Reply Received"
+                                  : "Sent"
+                                : stageMeta.label;
+
+                            const badgeStyle = isWaiting
+                              ? "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                              : isEmail
+                                ? isReceived
+                                  ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                  : "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300"
+                                : stageMeta.badgeBg;
+
                             return (
-                              <div
-                                key={`${entry.at}_${idx}`}
-                                className={`flex items-start gap-3 p-3 rounded-xl border ${isDarkMode
-                                  ? "bg-slate-800/50 border-slate-800"
-                                  : "bg-slate-50/80 border-slate-200/70"
-                                  }`}
-                              >
-                                <span className={`w-2.5 h-2.5 rounded-full mt-1.5 shrink-0 ${stageMeta.dotColor}`} />
-                                <div className="flex-1 min-w-0">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                                      {stageMeta.label}
-                                    </span>
-                                    <span className="text-[11px] text-slate-400 shrink-0">
-                                      {new Date(entry.at).toLocaleString()}
+                              <div key={entry.key} className="relative flex items-stretch gap-4">
+                                {/* Left Timeline Track: Ring Point & Connecting Line */}
+                                <div className="w-4 shrink-0 relative flex justify-center">
+                                  <span
+                                    className={`w-3 h-3 rounded-full border-2 bg-white dark:bg-slate-900 z-10 mt-5 shrink-0 ${ringClass}`}
+                                  />
+                                  {!isLast && (
+                                    <div className="w-px bg-slate-200 dark:bg-slate-700/90 absolute top-8 bottom-0" />
+                                  )}
+                                </div>
+
+                                {/* Right Clickable History Card */}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (isWaiting) {
+                                      handleSyncCallbackReplies(selectedItem.id);
+                                      return;
+                                    }
+                                    if (isReceived && !entry.isRead && entry.emailId) {
+                                      handleMarkReplyRead(selectedItem.id, entry.emailId);
+                                    }
+                                    setSelectedActivity(entry);
+                                  }}
+                                  className={`group flex-1 min-w-0 text-left rounded-xl border px-4 py-3.5 transition-all cursor-pointer ${
+                                    isLast ? "mb-1" : "mb-3.5"
+                                  } ${isDarkMode
+                                    ? "bg-slate-900/90 border-slate-800 hover:border-teal-700/80 hover:bg-slate-800/70"
+                                    : "bg-white border-slate-200/80 shadow-xs hover:shadow-sm hover:border-[#097391]/40"
+                                    }`}
+                                >
+                                  <div className="flex items-center justify-between gap-3">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <span
+                                        className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${
+                                          isWaiting
+                                            ? "bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-300"
+                                            : isEmail
+                                              ? isReceived
+                                                ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                                : "bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300"
+                                              : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                        }`}
+                                      >
+                                        {isWaiting ? (
+                                          <Clock className="w-3.5 h-3.5" />
+                                        ) : isEmail ? (
+                                          isReceived ? (
+                                            <ArrowDownLeft className="w-3.5 h-3.5" />
+                                          ) : (
+                                            <ArrowUpRight className="w-3.5 h-3.5" />
+                                          )
+                                        ) : (
+                                          <Tag className="w-3.5 h-3.5" />
+                                        )}
+                                      </span>
+
+                                      <span className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 truncate">
+                                        {cardTitle}
+                                      </span>
+
+                                      <span
+                                        className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-semibold shrink-0 ${badgeStyle}`}
+                                      >
+                                        {badgeText}
+                                      </span>
+                                    </div>
+
+                                    <span className="text-[11px] font-medium text-slate-400 tabular-nums shrink-0">
+                                      {isWaiting
+                                        ? syncingReplies
+                                          ? "Checking..."
+                                          : "Awaiting reply"
+                                        : new Date(entry.at).toLocaleString()}
                                     </span>
                                   </div>
-                                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                                    {entry.note}
-                                  </p>
-                                </div>
+
+                                  <div
+                                    className={`mt-2.5 pt-2 border-t flex items-center justify-between gap-3 ${
+                                      isDarkMode ? "border-slate-800/80" : "border-slate-100"
+                                    }`}
+                                  >
+                                    <span className="text-xs font-medium text-slate-600 dark:text-slate-300 truncate">
+                                      {cardHeadline}
+                                    </span>
+                                    <ChevronRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 group-hover:text-[#097391] dark:group-hover:text-teal-400 shrink-0 transition-transform group-hover:translate-x-0.5" />
+                                  </div>
+                                </button>
                               </div>
                             );
                           })}
@@ -978,6 +1505,194 @@ export default function MarketingStageBoard({
                   </div>
                 </div>
               )}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Stage Activity Detail Modal Card (Click any Stage History timeline card to inspect) */}
+      {selectedActivity && selectedItem && (() => {
+        const isEmail = selectedActivity.kind === "email";
+        const isReceived = isEmail && selectedActivity.direction === "received";
+        const stageMeta = !isEmail
+          ? STAGES.find(s => s.id === selectedActivity.stage) || STAGES[0]
+          : null;
+
+        return (
+          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[65] flex items-center justify-center p-4 overflow-y-auto">
+            <div
+              className={`rounded-2xl border max-w-lg w-full shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-150 ${isDarkMode
+                ? "bg-slate-900 border-slate-800 text-slate-100"
+                : "bg-white border-slate-200 text-slate-900"
+                }`}
+            >
+              {/* Header */}
+              <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isEmail
+                      ? isReceived
+                        ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300"
+                        : "bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-300"
+                      : "bg-teal-50 text-[#097391] dark:bg-teal-950/60 dark:text-teal-300"
+                      }`}
+                  >
+                    {isEmail ? (
+                      isReceived ? <ArrowDownLeft className="w-4 h-4" /> : <ArrowUpRight className="w-4 h-4" />
+                    ) : (
+                      <Tag className="w-4 h-4" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-base truncate">
+                      {isEmail
+                        ? isReceived
+                          ? "Email Received Activity"
+                          : "Email Sent Activity"
+                        : `${stageMeta.label} Stage Activity`}
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      {selectedItem.fullName} • {new Date(selectedActivity.at).toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedActivity(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Detail Body */}
+              <div className="p-5 space-y-4">
+                {isEmail ? (
+                  <>
+                    <div
+                      className={`rounded-xl border p-3.5 space-y-2 text-xs ${isDarkMode
+                        ? "bg-slate-800/60 border-slate-800"
+                        : "bg-slate-50/80 border-slate-200/80"
+                        }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <span className="text-slate-400 font-semibold w-16 shrink-0">Activity</span>
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold ${isReceived
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                            : "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                            }`}
+                        >
+                          {isReceived ? "Email Received (Inbound Reply)" : "Email Sent (Outbound SMTP)"}
+                        </span>
+                      </div>
+
+                      <div className="flex items-start gap-3">
+                        <span className="text-slate-400 font-semibold w-16 shrink-0">From</span>
+                        <span className="text-slate-800 dark:text-slate-200 font-medium break-all flex-1 text-right">
+                          {selectedActivity.fromEmail || "—"}
+                        </span>
+                      </div>
+
+                      <div className="flex items-start gap-3">
+                        <span className="text-slate-400 font-semibold w-16 shrink-0">To</span>
+                        <span className="text-slate-800 dark:text-slate-200 font-medium break-all flex-1 text-right">
+                          {selectedActivity.toEmail || "—"}
+                        </span>
+                      </div>
+
+                      <div className="flex items-start gap-3 pt-1 border-t border-slate-200/70 dark:border-slate-700/70">
+                        <span className="text-slate-400 font-semibold w-16 shrink-0">Subject</span>
+                        <span className="text-slate-900 dark:text-slate-100 font-bold flex-1 text-right">
+                          {selectedActivity.subject}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-2">
+                        Message Content
+                      </span>
+                      <div
+                        className={`rounded-xl border p-4 max-h-[260px] overflow-y-auto text-xs sm:text-sm leading-relaxed whitespace-pre-wrap break-words ${isDarkMode
+                          ? "bg-slate-800/40 border-slate-800 text-slate-200"
+                          : "bg-slate-50/50 border-slate-200/80 text-slate-700"
+                          }`}
+                      >
+                        {selectedActivity.body || "No message content recorded."}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div
+                      className={`rounded-xl border p-3.5 space-y-2 text-xs ${isDarkMode
+                        ? "bg-slate-800/60 border-slate-800"
+                        : "bg-slate-50/80 border-slate-200/80"
+                        }`}
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-slate-400 font-semibold">Stage</span>
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${stageMeta.badgeBg}`}>
+                          {stageMeta.label}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-slate-400 font-semibold">Recorded At</span>
+                        <span className="text-slate-800 dark:text-slate-200 font-medium">
+                          {new Date(selectedActivity.at).toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-2">
+                        Activity Details / Notes
+                      </span>
+                      <div
+                        className={`rounded-xl border p-4 max-h-[240px] overflow-y-auto text-xs sm:text-sm leading-relaxed whitespace-pre-wrap break-words ${isDarkMode
+                          ? "bg-slate-800/40 border-slate-800 text-slate-200"
+                          : "bg-slate-50/50 border-slate-200/80 text-slate-700"
+                          }`}
+                      >
+                        {selectedActivity.note || `Moved to ${stageMeta.label}`}
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* Footer */}
+              <div className="px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2">
+                {isEmail && selectedItem.stage === "callback" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const subj = selectedActivity.subject || "";
+                      setSelectedActivity(null);
+                      handleOpenEmailModal(selectedItem);
+                      if (isReceived && subj) {
+                        setEmailSubject(subj.toLowerCase().startsWith("re:") ? subj : `Re: ${subj}`);
+                      }
+                    }}
+                    className="h-9 px-3.5 rounded-xl bg-[#097391] hover:bg-[#075f78] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Mail className="w-3.5 h-3.5" />
+                    <span>{isReceived ? "Reply Email" : "Send Follow-up"}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSelectedActivity(null)}
+                  className={`h-9 px-4 rounded-xl border text-xs font-semibold cursor-pointer ${isDarkMode
+                    ? "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
+                >
+                  Close
+                </button>
+              </div>
             </div>
           </div>
         );
@@ -1161,6 +1876,13 @@ export default function MarketingStageBoard({
               </div>
             </div>
 
+            {editError && (
+              <div className="mx-5 mt-3 px-3 py-2 rounded-xl border border-red-200 bg-red-50/90 dark:border-red-800 dark:bg-red-950/40 text-red-600 dark:text-red-300 text-xs font-medium flex items-center gap-2">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>{editError}</span>
+              </div>
+            )}
+
             <div className="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/90">
               <button
                 type="button"
@@ -1171,10 +1893,11 @@ export default function MarketingStageBoard({
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl text-xs font-bold bg-[#097391] hover:bg-[#075f78] text-white shadow-xs cursor-pointer flex items-center gap-1.5"
+                disabled={savingEdit}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-[#097391] hover:bg-[#075f78] disabled:opacity-60 text-white shadow-xs cursor-pointer flex items-center gap-1.5"
               >
                 <Check className="w-3.5 h-3.5" />
-                <span>Save Changes</span>
+                <span>{savingEdit ? "Saving..." : "Save Changes"}</span>
               </button>
             </div>
           </form>

@@ -1,6 +1,6 @@
 import { desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "../../db/index.js";
-import { marketingStageHistory, marketingStageLeads, prospects } from "../../db/schema.js";
+import { emailLogs, marketingStageHistory, marketingStageLeads, prospects } from "../../db/schema.js";
 import { ensureDatabaseSeeded } from "../../db/seed.js";
 import { ProspectService } from "./prospectService.js";
 
@@ -11,19 +11,25 @@ function toIsoString(val) {
   return val instanceof Date ? val.toISOString() : String(val);
 }
 
-function formatLead(row, historyRows = [], linkedProspect = null) {
+function formatLead(row, historyRows = [], linkedProspect = null, emailRows = []) {
   const effectiveUnlocked = Boolean(row.isUnlocked || linkedProspect?.isUnlocked);
   const rawEmail = row.email || linkedProspect?.workEmail || "";
   const rawPhone = row.phone || linkedProspect?.phone || "";
   const hasLinkedProspect = Boolean(row.prospectId || linkedProspect);
+  const emailWasEdited = Boolean(
+    row.email && linkedProspect?.workEmail && row.email !== linkedProspect.workEmail
+  );
+  const phoneWasEdited = Boolean(
+    row.phone && linkedProspect?.phone && row.phone !== linkedProspect.phone
+  );
 
   const displayEmail =
-    hasLinkedProspect && !effectiveUnlocked
+    hasLinkedProspect && !effectiveUnlocked && !emailWasEdited
       ? ProspectService.maskEmail(rawEmail) || ""
       : rawEmail;
 
   const displayPhone =
-    hasLinkedProspect && !effectiveUnlocked
+    hasLinkedProspect && !effectiveUnlocked && !phoneWasEdited
       ? ProspectService.maskPhone(rawPhone) || "Not available"
       : rawPhone || "Not provided";
 
@@ -33,6 +39,33 @@ function formatLead(row, historyRows = [], linkedProspect = null) {
     at: toIsoString(h.createdAt),
     note: h.note || ""
   }));
+
+  const seenEmailKeys = new Set();
+  const emailActivities = [];
+  for (const e of emailRows || []) {
+    if (e.stage !== "callback") continue;
+    const direction = e.direction || "sent";
+    const normMsgId = String(e.messageId || "").trim().toLowerCase();
+    const tsMinute = e.sentAt ? toIsoString(e.sentAt).slice(0, 16) : "";
+    const dedupeKey = normMsgId
+      ? `${direction}|id|${normMsgId}`
+      : `${direction}|${(e.fromEmail || "").toLowerCase()}|${(e.subject || "").toLowerCase()}|${tsMinute}`;
+    if (seenEmailKeys.has(dedupeKey)) continue;
+    seenEmailKeys.add(dedupeKey);
+    emailActivities.push({
+      id: e.id,
+      direction,
+      stage: e.stage || "callback",
+      fromEmail: e.fromEmail || "",
+      toEmail: e.toEmail || "",
+      subject: e.subject || "(No Subject)",
+      body: e.body || "",
+      status: e.status || "sent",
+      isRead: Boolean(e.isRead),
+      messageId: e.messageId || "",
+      sentAt: toIsoString(e.sentAt)
+    });
+  }
 
   return {
     id: row.id,
@@ -52,7 +85,8 @@ function formatLead(row, historyRows = [], linkedProspect = null) {
     callbackAt: row.callbackAt || "",
     updatedAt: toIsoString(row.updatedAt),
     createdAt: toIsoString(row.createdAt),
-    history
+    history,
+    emailActivities
   };
 }
 
@@ -61,7 +95,7 @@ export class MarketingStageService {
     await ensureDatabaseSeeded();
     const db = getDb();
 
-    const [leadRows, historyRows] = await Promise.all([
+    const [leadRows, historyRows, emailRows] = await Promise.all([
       db
         .select()
         .from(marketingStageLeads)
@@ -69,7 +103,11 @@ export class MarketingStageService {
       db
         .select()
         .from(marketingStageHistory)
-        .orderBy(desc(marketingStageHistory.createdAt), desc(marketingStageHistory.id))
+        .orderBy(desc(marketingStageHistory.createdAt), desc(marketingStageHistory.id)),
+      db
+        .select()
+        .from(emailLogs)
+        .orderBy(desc(emailLogs.sentAt), desc(emailLogs.id))
     ]);
 
     const prospectIds = Array.from(
@@ -100,8 +138,22 @@ export class MarketingStageService {
       historyByLead.get(h.leadId).push(h);
     }
 
+    const emailByLead = new Map();
+    for (const e of emailRows) {
+      if (!e.leadId) continue;
+      if (!emailByLead.has(e.leadId)) {
+        emailByLead.set(e.leadId, []);
+      }
+      emailByLead.get(e.leadId).push(e);
+    }
+
     return leadRows.map((row) =>
-      formatLead(row, historyByLead.get(row.id) || [], linkedMap.get(row.prospectId) || null)
+      formatLead(
+        row,
+        historyByLead.get(row.id) || [],
+        linkedMap.get(row.prospectId) || null,
+        emailByLead.get(row.id) || []
+      )
     );
   }
 
@@ -118,7 +170,7 @@ export class MarketingStageService {
     if (rows.length === 0) return null;
     const row = rows[0];
 
-    const [historyRows, linkedRows] = await Promise.all([
+    const [historyRows, linkedRows, emailRows] = await Promise.all([
       db
         .select()
         .from(marketingStageHistory)
@@ -135,10 +187,15 @@ export class MarketingStageService {
             .from(prospects)
             .where(eq(prospects.id, row.prospectId))
             .limit(1)
-        : Promise.resolve([])
+        : Promise.resolve([]),
+      db
+        .select()
+        .from(emailLogs)
+        .where(eq(emailLogs.leadId, id))
+        .orderBy(desc(emailLogs.sentAt), desc(emailLogs.id))
     ]);
 
-    return formatLead(row, historyRows, linkedRows[0] || null);
+    return formatLead(row, historyRows, linkedRows[0] || null, emailRows);
   }
 
   static async createLead(payload = {}) {
@@ -246,6 +303,13 @@ export class MarketingStageService {
     const incomingPhone = payload.phone !== undefined ? String(payload.phone).trim() : null;
 
     // Never overwrite real unmasked DB contact values with masked strings
+    const hasEditedValidEmail =
+      incomingEmail !== null &&
+      incomingEmail !== "" &&
+      !incomingEmail.includes("***") &&
+      incomingEmail.includes("@") &&
+      incomingEmail !== existing.email;
+
     const nextEmail =
       incomingEmail !== null && !incomingEmail.includes("***")
         ? incomingEmail
@@ -272,6 +336,7 @@ export class MarketingStageService {
             : existing.title,
         email: nextEmail,
         phone: nextPhone,
+        isUnlocked: existing.isUnlocked || hasEditedValidEmail,
         companyName:
           payload.companyName !== undefined && String(payload.companyName).trim()
             ? String(payload.companyName).trim()

@@ -100,18 +100,22 @@ export async function sendEmailViaSmtp({ to, subject, body, styles, attachment, 
 
     await db.insert(emailLogs).values({
       leadId: validLead ? validLead.id : null,
+      direction: "sent",
+      stage: validLead?.stage || "callback",
       toEmail: to,
       fromEmail: config.from || "",
       subject: resolvedSubject,
       body: body || "",
       messageId: info.messageId || "",
-      status: "sent"
+      status: "sent",
+      isRead: true
     });
 
-    if (validLead) {
+    // Track email activity in Stage History only for Callback stage
+    if (validLead && validLead.stage === "callback") {
       await db.insert(marketingStageHistory).values({
         leadId: validLead.id,
-        stage: validLead.stage,
+        stage: "callback",
         note: `Sent email: ${resolvedSubject}`
       });
     }

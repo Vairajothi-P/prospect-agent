@@ -162,17 +162,20 @@ export const marketingStageHistory = pgTable("marketing_stage_history", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
 });
 
-// 8. SMTP Sent Email Logs
+// 8. Email Activity Logs (Sent & Received)
 export const emailLogs = pgTable("email_logs", {
   id: serial("id").primaryKey(),
   leadId: text("lead_id").references(() => marketingStageLeads.id, {
     onDelete: "set null"
   }),
+  direction: text("direction").notNull().default("sent"), // "sent" | "received"
+  stage: text("stage").notNull().default("callback"),
   toEmail: text("to_email").notNull(),
   fromEmail: text("from_email").notNull().default(""),
   subject: text("subject").notNull().default(""),
   body: text("body").notNull().default(""),
   messageId: text("message_id").notNull().default(""),
   status: text("status").notNull().default("sent"),
+  isRead: boolean("is_read").notNull().default(false),
   sentAt: timestamp("sent_at", { withTimezone: true }).defaultNow().notNull()
 });
