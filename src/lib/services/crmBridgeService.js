@@ -3,6 +3,7 @@ import { getDb } from "../../db/index.js";
 import { crmRecords, marketingStageHistory, marketingStageLeads, prospects } from "../../db/schema.js";
 import { ensureDatabaseSeeded } from "../../db/seed.js";
 import { ProspectService } from "./prospectService.js";
+import { OdooCrmService } from "./odooCrmService.js";
 import fs from "fs";
 import path from "path";
 
@@ -203,7 +204,8 @@ export class CrmBridgeService {
       targetEntity = "Lead", // "Lead" | "Contact"
       assignedOwner = "Unassigned (Round Robin)",
       deduplicationStrategy = "skip_if_exists", // "skip_if_exists" | "update_existing" | "force_create"
-      webhookUrl = null
+      webhookUrl = null,
+      odooConfig = null
     } = params || {};
 
     let prospect = null;
@@ -392,6 +394,7 @@ export class CrmBridgeService {
       phone,
       company: companyName,
       companyName,
+      designation,
       industry,
       linkedIn: linkedinUrl,
       linkedinUrl,
@@ -423,6 +426,35 @@ export class CrmBridgeService {
       }
     } catch (err) {
       console.error("Webhook dispatch failed:", err);
+    }
+
+    // 3. Direct Odoo Cloud CRM Integration (Pipeline "New" stage)
+    const resolvedOdooKey = odooConfig?.apiKey || process.env.ODOO_API_KEY || "";
+    const isOdooEnabled = odooConfig ? odooConfig.enabled !== false : Boolean(resolvedOdooKey);
+    if (isOdooEnabled && resolvedOdooKey) {
+      try {
+        const odooRes = await OdooCrmService.pushLead({
+          odooUrl: odooConfig?.odooUrl || process.env.ODOO_URL || "https://abc-tech11.odoo.com",
+          db: odooConfig?.db || process.env.ODOO_DB || "abc-tech11",
+          login: odooConfig?.login || "",
+          apiKey: resolvedOdooKey,
+          leadData: crmLeadPayload,
+          deduplicationStrategy
+        });
+        if (odooRes.success) {
+          syncResult.odooStatus = "success";
+          syncResult.odooLeadId = odooRes.odooLeadId;
+          syncResult.odooUrl = odooRes.odooUrl;
+          syncResult.message = `${syncResult.message} ${odooRes.message}`;
+        } else {
+          syncResult.odooStatus = "failed";
+          syncResult.odooError = odooRes.error;
+        }
+      } catch (odooErr) {
+        console.warn("Odoo CRM push error:", odooErr.message);
+        syncResult.odooStatus = "error";
+        syncResult.odooError = odooErr.message;
+      }
     }
 
     return syncResult;

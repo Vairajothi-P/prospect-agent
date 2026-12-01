@@ -16,7 +16,8 @@ export async function POST(request) {
       target_entity = "Lead",
       assigned_owner = "Unassigned",
       deduplication_strategy = "skip_if_exists",
-      webhook_url
+      webhook_url,
+      odoo_config
     } = body;
 
     if (!prospect_id && !prospect) {
@@ -32,7 +33,8 @@ export async function POST(request) {
       targetEntity: target_entity,
       assignedOwner: assigned_owner,
       deduplicationStrategy: deduplication_strategy,
-      webhookUrl: webhook_url
+      webhookUrl: webhook_url,
+      odooConfig: odoo_config
     });
 
     return NextResponse.json(result);
