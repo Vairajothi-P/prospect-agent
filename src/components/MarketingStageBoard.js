@@ -30,8 +30,36 @@ import {
   Paperclip,
   ArrowUpRight,
   ArrowDownLeft,
-  Bell
+  Bell,
+  UserMinus
 } from "lucide-react";
+
+const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
+
+function getNoReply24hInfo(item, nowTs) {
+  if (!item || item.stage !== "callback" || !nowTs) return null;
+  const activities = [...(item.emailActivities || [])].sort(
+    (a, b) => new Date(b.sentAt).getTime() - new Date(a.sentAt).getTime()
+  );
+  const latestSent = activities.find((e) => (e.direction || "sent") !== "received");
+  if (!latestSent || !latestSent.sentAt) return null;
+
+  const latestSentTs = new Date(latestSent.sentAt).getTime();
+  if (!Number.isFinite(latestSentTs)) return null;
+
+  const hasReplyAfter = activities.some(
+    (e) => e.direction === "received" && new Date(e.sentAt).getTime() >= latestSentTs
+  );
+  if (hasReplyAfter) return null;
+
+  const elapsedMs = nowTs - latestSentTs;
+  if (elapsedMs < TWENTY_FOUR_HOURS_MS) return null;
+
+  return {
+    latestSent,
+    hoursElapsed: Math.floor(elapsedMs / (60 * 60 * 1000))
+  };
+}
 
 const STAGES = [
   {
@@ -115,6 +143,9 @@ export default function MarketingStageBoard({
   const [showNotifications, setShowNotifications] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState(null);
+  const [nowTs, setNowTs] = useState(0);
+  const [isResendEmail, setIsResendEmail] = useState(false);
+  const [removingMember, setRemovingMember] = useState(false);
 
   // Pending Stage Move Modal State (requires description before moving)
   const [pendingMove, setPendingMove] = useState(null); // { itemId, targetStageId } | null
@@ -250,6 +281,16 @@ export default function MarketingStageBoard({
       cancelled = true;
     };
   }, [prospects]);
+
+  // Keep a lightweight clock tick for 24-hour Callback no-reply notifications
+  useEffect(() => {
+    const initTimer = Promise.resolve().then(() => setNowTs(Date.now()));
+    void initTimer;
+    const interval = setInterval(() => {
+      setNowTs(Date.now());
+    }, 60000);
+    return () => clearInterval(interval);
+  }, [selectedItemId, showNotifications]);
 
   // Overlay live prospect contact unlock status if enriched in parent view (without overwriting edited DB fields)
   const stageItems = useMemo(() => {
@@ -421,6 +462,8 @@ export default function MarketingStageBoard({
   };
 
   const handleDeleteItem = async (itemId) => {
+    if (!itemId || removingMember) return;
+    setRemovingMember(true);
     try {
       const res = await fetch(`/api/v1/marketing-stages/${encodeURIComponent(itemId)}`, {
         method: "DELETE"
@@ -431,7 +474,11 @@ export default function MarketingStageBoard({
       }
     } catch (err) {
       console.error("Failed to delete lead:", err);
+    } finally {
+      setRemovingMember(false);
     }
+    setShowNotifications(false);
+    setSelectedActivity(null);
     setSelectedItemId(null);
     setShowEditModal(false);
   };
@@ -462,12 +509,26 @@ export default function MarketingStageBoard({
 
   const handleOpenEmailModal = (item) => {
     const template = buildDefaultEmailTemplate(item);
+    setIsResendEmail(false);
     setEmailTo(item?.email || "");
     setEmailSubject(template.subject);
     setEmailBody(template.body);
     setAttachedFileName("");
     setEmailAttachmentData(null);
     setEmailError(null);
+    setShowEmailModal(true);
+  };
+
+  const handleResendEmailModal = (item, lastSentEmail) => {
+    const template = buildDefaultEmailTemplate(item);
+    setIsResendEmail(true);
+    setEmailTo(lastSentEmail?.toEmail || item?.email || "");
+    setEmailSubject(lastSentEmail?.subject || template.subject);
+    setEmailBody(lastSentEmail?.body || template.body);
+    setAttachedFileName("");
+    setEmailAttachmentData(null);
+    setEmailError(null);
+    setShowNotifications(false);
     setShowEmailModal(true);
   };
 
@@ -503,6 +564,7 @@ export default function MarketingStageBoard({
       }
 
       await reloadStageItems();
+      setIsResendEmail(false);
       setShowEmailModal(false);
     } catch (err) {
       setEmailError(err.message || "Network error while sending email.");
@@ -658,6 +720,7 @@ export default function MarketingStageBoard({
                   items.map((item) => {
                     const initial = (item.fullName || "L").charAt(0).toUpperCase();
                     const isDragging = draggedItemId === item.id;
+                    const card24hAlert = getNoReply24hInfo(item, nowTs);
 
                     return (
                       <div
@@ -682,10 +745,21 @@ export default function MarketingStageBoard({
                               {item.fullName}
                             </span>
                           </div>
-                          <span
-                            className={`w-2 h-2 rounded-full shrink-0 ${stage.dotColor}`}
-                            title={stage.label}
-                          />
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {card24hAlert && (
+                              <span
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800"
+                                title="No email reply after 24 hours"
+                              >
+                                <Clock className="w-2.5 h-2.5" />
+                                24h+
+                              </span>
+                            )}
+                            <span
+                              className={`w-2 h-2 rounded-full shrink-0 ${stage.dotColor}`}
+                              title={stage.label}
+                            />
+                          </div>
                         </div>
 
                         {/* Row 2: Company Icon + Company Name */}
@@ -767,6 +841,8 @@ export default function MarketingStageBoard({
         const receivedEmailCount = callbackEmailActivities.filter(e => e.direction === "received").length;
         const receivedEmailReplies = callbackEmailActivities.filter(e => e.direction === "received");
         const unreadReplyCount = receivedEmailReplies.filter(e => !e.isRead).length;
+        const noReply24hInfo = isCallbackStage ? getNoReply24hInfo(selectedItem, nowTs) : null;
+        const totalNotifCount = unreadReplyCount + (noReply24hInfo ? 1 : 0);
 
         const callbackTimeline = isCallbackStage
           ? (() => {
@@ -870,25 +946,27 @@ export default function MarketingStageBoard({
                             ? "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
                             : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 shadow-2xs"
                           }`}
-                        title="Email Reply Notifications"
+                        title="Email Reply & 24h Follow-up Notifications"
                       >
                         <Bell
                           className={`w-4 h-4 ${
-                            unreadReplyCount > 0
-                              ? "text-emerald-600 dark:text-emerald-400"
-                              : "text-slate-500 dark:text-slate-400"
+                            noReply24hInfo
+                              ? "text-amber-500"
+                              : unreadReplyCount > 0
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : "text-slate-500 dark:text-slate-400"
                           }`}
                         />
-                        {unreadReplyCount > 0 ? (
+                        {totalNotifCount > 0 ? (
                           <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center shadow-xs">
-                            {unreadReplyCount}
+                            {totalNotifCount}
                           </span>
                         ) : receivedEmailReplies.length > 0 ? (
                           <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-500" />
                         ) : null}
                       </button>
 
-                      {/* Email Reply Notifications Popover */}
+                      {/* Email Reply & 24h No-Reply Notifications Popover */}
                       {showNotifications && (
                         <div
                           className={`absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border shadow-2xl overflow-hidden z-30 animate-in fade-in zoom-in-95 duration-150 ${isDarkMode
@@ -900,11 +978,11 @@ export default function MarketingStageBoard({
                             <div className="flex items-center gap-2">
                               <Bell className="w-3.5 h-3.5 text-[#097391]" />
                               <span className="text-xs font-bold">
-                                Email Replies
+                                Notifications
                               </span>
-                              {unreadReplyCount > 0 && (
+                              {totalNotifCount > 0 && (
                                 <span className="px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-[10px] font-bold">
-                                  {unreadReplyCount} new
+                                  {totalNotifCount} new
                                 </span>
                               )}
                             </div>
@@ -938,15 +1016,67 @@ export default function MarketingStageBoard({
                             </div>
                           </div>
 
-                          <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
-                            {receivedEmailReplies.length === 0 ? (
+                          <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                            {noReply24hInfo && (
+                              <div
+                                className={`p-4 ${isDarkMode
+                                  ? "bg-amber-950/25"
+                                  : "bg-amber-50/60"
+                                  }`}
+                              >
+                                <div className="flex items-start gap-2.5">
+                                  <div className="w-7 h-7 rounded-lg bg-amber-100 dark:bg-amber-900/60 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
+                                    <Clock className="w-3.5 h-3.5" />
+                                  </div>
+                                  <div className="flex-1 min-w-0">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                                        No Reply in 24 Hours
+                                      </span>
+                                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/70 text-amber-700 dark:text-amber-300 shrink-0">
+                                        {noReply24hInfo.hoursElapsed}h ago
+                                      </span>
+                                    </div>
+                                    <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+                                      No reply received for &ldquo;{noReply24hInfo.latestSent.subject}&rdquo; sent to{" "}
+                                      <span className="font-semibold">
+                                        {noReply24hInfo.latestSent.toEmail || selectedItem.email || "lead"}
+                                      </span>.
+                                    </p>
+
+                                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleResendEmailModal(selectedItem, noReply24hInfo.latestSent)}
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#097391] hover:bg-[#075f78] text-white text-[11px] font-bold shadow-2xs transition-colors cursor-pointer"
+                                      >
+                                        <Mail className="w-3 h-3" />
+                                        <span>Resend Email</span>
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        disabled={removingMember}
+                                        onClick={() => handleDeleteItem(selectedItem.id)}
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-200 dark:border-red-800 bg-red-50 hover:bg-red-100 dark:bg-red-950/50 dark:hover:bg-red-950/80 text-red-600 dark:text-red-300 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-60"
+                                      >
+                                        <UserMinus className="w-3 h-3" />
+                                        <span>{removingMember ? "Removing..." : "Remove Member"}</span>
+                                      </button>
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+
+                            {!noReply24hInfo && receivedEmailReplies.length === 0 ? (
                               <div className="px-4 py-8 text-center">
                                 <Mail className="w-8 h-8 text-slate-200 dark:text-slate-700 mx-auto mb-2" />
                                 <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                                   No replies received yet
                                 </p>
                                 <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
-                                  Replies to emails sent to this lead will appear here.
+                                  Replies or 24-hour no-reply follow-up alerts will appear here.
                                 </p>
                                 <button
                                   type="button"
@@ -2010,11 +2140,16 @@ export default function MarketingStageBoard({
             <div className="bg-[#181e2a] text-white px-5 py-3.5 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <Mail className="w-4 h-4 text-teal-400" />
-                <h3 className="font-bold text-sm">New Email Message</h3>
+                <h3 className="font-bold text-sm">
+                  {isResendEmail ? "Resend Email Message" : "New Email Message"}
+                </h3>
               </div>
               <button
                 type="button"
-                onClick={() => setShowEmailModal(false)}
+                onClick={() => {
+                  setIsResendEmail(false);
+                  setShowEmailModal(false);
+                }}
                 className="text-slate-400 hover:text-white transition-colors p-1 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -2113,7 +2248,7 @@ export default function MarketingStageBoard({
                 className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 shadow-2xs transition-all cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
               >
                 {emailSending && <RefreshCw className="w-3 h-3 animate-spin" />}
-                <span>{emailSending ? "Sending..." : "Send"}</span>
+                <span>{emailSending ? "Sending..." : isResendEmail ? "Resend Email" : "Send"}</span>
               </button>
 
               <div className="flex items-center gap-1 ml-1">
