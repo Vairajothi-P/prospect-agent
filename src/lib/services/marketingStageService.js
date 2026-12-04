@@ -6,12 +6,15 @@ import { ProspectService } from "./prospectService.js";
 
 const BOARD_STAGE_MAP = {
   marketing: ["new_leads", "callback", "interest", "pricing"],
-  sales: ["sales_new_leads", "sales_follow_ups", "sales_warm_up", "sales_conversion"]
+  sales: ["sales_new_leads", "sales_follow_ups", "sales_warm_up", "sales_conversion"],
+  deals: ["deals_won", "sales_lost"]
 };
 
 const VALID_STAGES = new Set([
   ...BOARD_STAGE_MAP.marketing,
-  ...BOARD_STAGE_MAP.sales
+  ...BOARD_STAGE_MAP.sales,
+  ...BOARD_STAGE_MAP.deals,
+  "sales_lost"
 ]);
 
 function toIsoString(val) {
@@ -51,7 +54,8 @@ function formatLead(row, historyRows = [], linkedProspect = null, emailRows = []
   const seenEmailKeys = new Set();
   const emailActivities = [];
   for (const e of emailRows || []) {
-    if (e.stage !== "callback" && !String(e.stage || "").startsWith("sales_")) continue;
+    const st = String(e.stage || "");
+    if (e.stage !== "callback" && !st.startsWith("sales_") && !st.startsWith("deals_")) continue;
     const direction = e.direction || "sent";
     const normMsgId = String(e.messageId || "").trim().toLowerCase();
     const tsMinute = e.sentAt ? toIsoString(e.sentAt).slice(0, 16) : "";

@@ -146,7 +146,8 @@ export default function MarketingStageBoard({
   prospects = [],
   isDarkMode = false,
   onEnrich,
-  boardType = "marketing"
+  boardType = "marketing",
+  onOpenDeals
 }) {
   const isSalesBoard = boardType === "sales";
   const STAGES = isSalesBoard ? SALES_STAGES : MARKETING_STAGES;
@@ -192,6 +193,73 @@ export default function MarketingStageBoard({
   const [nowTs, setNowTs] = useState(0);
   const [isResendEmail, setIsResendEmail] = useState(false);
   const [removingMember, setRemovingMember] = useState(false);
+  const [processingOutcome, setProcessingOutcome] = useState(false);
+  const [outcomePopup, setOutcomePopup] = useState(null); // { type: "won" | "lost", leadName, companyName, quoteAmount }
+
+  const handlePushToDeals = async (item) => {
+    if (!item || processingOutcome) return;
+    setProcessingOutcome(true);
+    try {
+      const res = await fetch(`/api/v1/marketing-stages/${encodeURIComponent(item.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "move_stage",
+          stage: "deals_won",
+          note: "Won & Closed — Pushed to Deals"
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setDbItems((prev) => prev.filter((x) => x.id !== item.id));
+        setSelectedItemId(null);
+        setShowEditModal(false);
+        setShowNotifications(false);
+        setOutcomePopup({
+          type: "won",
+          leadName: item.fullName,
+          companyName: item.companyName,
+          quoteAmount: item.quoteAmount || ""
+        });
+      }
+    } catch (err) {
+      console.error("Failed to push lead to Deals:", err);
+    } finally {
+      setProcessingOutcome(false);
+    }
+  };
+
+  const handleCloseAsLost = async (item) => {
+    if (!item || processingOutcome) return;
+    setProcessingOutcome(true);
+    try {
+      const res = await fetch(`/api/v1/marketing-stages/${encodeURIComponent(item.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "move_stage",
+          stage: "sales_lost",
+          note: "Lost & Closed — Removed from Conversion"
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setDbItems((prev) => prev.filter((x) => x.id !== item.id));
+        setSelectedItemId(null);
+        setShowEditModal(false);
+        setShowNotifications(false);
+        setOutcomePopup({
+          type: "lost",
+          leadName: item.fullName,
+          companyName: item.companyName
+        });
+      }
+    } catch (err) {
+      console.error("Failed to close lead as Lost:", err);
+    } finally {
+      setProcessingOutcome(false);
+    }
+  };
 
   // Warm Up Stage Deal Chatbot (Ollama)
   const [warmUpRightMode, setWarmUpRightMode] = useState("history"); // "history" | "chat"
@@ -1980,6 +2048,33 @@ export default function MarketingStageBoard({
                       );
                     })}
                   </div>
+
+                  {selectedItem.stage === "sales_conversion" && (
+                    <div className="flex items-center gap-2 ml-auto shrink-0">
+                      <button
+                        type="button"
+                        disabled={processingOutcome}
+                        onClick={() => handlePushToDeals(selectedItem)}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[#059669] to-[#0d9488] hover:opacity-95 disabled:opacity-60 text-white text-xs font-bold shadow-sm transition-all cursor-pointer active:scale-95"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>{processingOutcome ? "Pushing..." : "Push to Deals"}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={processingOutcome}
+                        onClick={() => handleCloseAsLost(selectedItem)}
+                        className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer disabled:opacity-60 active:scale-95 ${isDarkMode
+                          ? "border-rose-800 bg-rose-950/40 text-rose-300 hover:bg-rose-950/70"
+                          : "border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
+                          }`}
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        <span>Closed</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -2791,6 +2886,89 @@ export default function MarketingStageBoard({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Centered Outcome Pop-up (Won, Closed OR Lost, Closed) */}
+      {outcomePopup && (
+        <div className="fixed inset-0 bg-slate-900/55 backdrop-blur-xs z-[70] flex items-center justify-center p-4">
+          <div
+            className={`w-full max-w-sm rounded-2xl border p-6 text-center shadow-2xl animate-in fade-in zoom-in-95 duration-150 ${isDarkMode
+              ? "bg-slate-900 border-slate-800 text-slate-100"
+              : "bg-white border-slate-200 text-slate-900"
+              }`}
+          >
+            <div
+              className={`w-12 h-12 rounded-2xl mx-auto flex items-center justify-center mb-4 ${outcomePopup.type === "won"
+                ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300"
+                : "bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-300"
+                }`}
+            >
+              {outcomePopup.type === "won" ? (
+                <Check className="w-6 h-6 stroke-[2.5]" />
+              ) : (
+                <X className="w-6 h-6 stroke-[2.5]" />
+              )}
+            </div>
+
+            <span
+              className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-extrabold border mb-3 ${outcomePopup.type === "won"
+                ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800"
+                : "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800"
+                }`}
+            >
+              {outcomePopup.type === "won" ? "Won • Closed" : "Lost • Closed"}
+            </span>
+
+            <h3 className="text-lg font-black tracking-tight">
+              {outcomePopup.type === "won" ? "Won, Closed" : "Lost, Closed"}
+            </h3>
+
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
+              {outcomePopup.type === "won" ? (
+                <>
+                  <strong className="text-slate-800 dark:text-slate-200">
+                    {outcomePopup.leadName}
+                  </strong>{" "}
+                  ({outcomePopup.companyName}) pushed to Deals successfully.
+                </>
+              ) : (
+                <>
+                  <strong className="text-slate-800 dark:text-slate-200">
+                    {outcomePopup.leadName}
+                  </strong>{" "}
+                  ({outcomePopup.companyName}) removed from Conversion stage.
+                </>
+              )}
+            </p>
+
+            <div className="mt-5 flex items-center justify-center gap-2.5">
+              {outcomePopup.type === "won" && onOpenDeals && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOutcomePopup(null);
+                    onOpenDeals();
+                  }}
+                  className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#059669] to-[#0d9488] hover:opacity-95 text-white text-xs font-bold shadow-sm cursor-pointer"
+                >
+                  Open Deals
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setOutcomePopup(null)}
+                className={`py-2.5 px-5 rounded-xl text-xs font-bold border cursor-pointer ${outcomePopup.type === "won" && onOpenDeals
+                  ? isDarkMode
+                    ? "border-slate-700 text-slate-300 hover:bg-slate-800"
+                    : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                  : "w-full bg-slate-900 text-white border-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:border-slate-700"
+                  }`}
+              >
+                OK
+              </button>
+            </div>
           </div>
         </div>
       )}

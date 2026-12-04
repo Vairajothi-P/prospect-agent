@@ -46,10 +46,12 @@ import {
   MapPin,
   Globe,
   Info,
-  ChevronDown
+  ChevronDown,
+  Award
 } from "lucide-react";
 import LandingPage from "./LandingPage";
 import MarketingStageBoard from "./MarketingStageBoard";
+import DealsBoard from "./DealsBoard";
 
 // Inline LinkedIn Icon SVG
 function LinkedInIcon(props) {
@@ -73,7 +75,7 @@ function PiBiLogo({ className = "h-7 w-auto", ...props }) {
 }
 
 export default function ProspectingHubDashboard({ initialView = "landing" }) {
-  // Main view state: "landing" | "company_onboarding" (/company-profile) | "prospect_hub" (/prospect-hub, /crm) | "marketing_stage" (/marketing-stage) | "sales_stage" (/sales-stage)
+  // Main view state: "landing" | "company_onboarding" (/company-profile) | "prospect_hub" (/prospect-hub, /crm) | "marketing_stage" (/marketing-stage) | "sales_stage" (/sales-stage) | "deals" (/deals)
   const [currentView, setCurrentView] = useState(initialView);
 
   // Synchronized navigation between routes and views
@@ -84,6 +86,7 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
     else if (view === "prospect_hub") path = "/prospect-hub";
     else if (view === "marketing_stage") path = "/marketing-stage";
     else if (view === "sales_stage") path = "/sales-stage";
+    else if (view === "deals") path = "/deals";
 
     if (typeof window !== "undefined") {
       if (window.location.pathname !== path) {
@@ -111,6 +114,8 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
         setCurrentView("marketing_stage");
       } else if (pathname === "/sales-stage") {
         setCurrentView("sales_stage");
+      } else if (pathname === "/deals") {
+        setCurrentView("deals");
       } else if (pathname === "" || pathname === "/") {
         if (initialView && initialView !== "landing") {
           setCurrentView(initialView);
@@ -123,7 +128,9 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
                   ? "/marketing-stage"
                   : initialView === "sales_stage"
                     ? "/sales-stage"
-                    : "/";
+                    : initialView === "deals"
+                      ? "/deals"
+                      : "/";
           if (target !== "/" && window.location.pathname !== target) {
             window.history.replaceState(null, "", target);
           }
@@ -987,9 +994,9 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
             </div>
           </div>
 
-          {/* Center: The 4 Main Steps (Company Profile, Prospect AI Hub, Marketing Stage & Sales Stage) */}
-          <div className="flex items-center justify-center flex-1 max-w-3xl px-2">
-            <div className={`flex items-center p-1 rounded-xl border shadow-2xs w-full max-w-3xl ${isDarkMode ? "bg-slate-900 border-slate-800" : "bg-slate-100/90 border-slate-200/90"
+          {/* Center: The 5 Main Steps (Company Profile, Prospect AI Hub, Marketing Stage, Sales Stage & Deals) */}
+          <div className="flex items-center justify-center flex-1 max-w-4xl px-2">
+            <div className={`flex items-center p-1 rounded-xl border shadow-2xs w-full max-w-4xl ${isDarkMode ? "bg-slate-900 border-slate-800" : "bg-slate-100/90 border-slate-200/90"
               }`}>
               <button
                 onClick={() => navigateToView("company_onboarding")}
@@ -1033,7 +1040,7 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
                   }`}
               >
                 <TrendingUp className={`w-4 h-4 shrink-0 ${currentView === "marketing_stage" ? "text-[#059669]" : "text-slate-400"}`} />
-                <span>Marketing Stage</span>
+                <span>3. Marketing Stage</span>
               </button>
 
               <button
@@ -1048,7 +1055,22 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
                   }`}
               >
                 <Briefcase className={`w-4 h-4 shrink-0 ${currentView === "sales_stage" ? "text-[#097391]" : "text-slate-400"}`} />
-                <span>Sales Stage</span>
+                <span>4. Sales Stage</span>
+              </button>
+
+              <button
+                onClick={() => navigateToView("deals")}
+                className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg transition-all text-xs sm:text-sm whitespace-nowrap cursor-pointer ${currentView === "deals"
+                  ? isDarkMode
+                    ? "bg-slate-800 text-white shadow-sm border border-slate-700 font-black"
+                    : "bg-white text-slate-900 shadow-sm border border-slate-200/70 font-black"
+                  : isDarkMode
+                    ? "text-slate-400 hover:text-white font-semibold"
+                    : "text-slate-600 hover:text-slate-950 font-semibold"
+                  }`}
+              >
+                <Award className={`w-4 h-4 shrink-0 ${currentView === "deals" ? "text-[#059669]" : "text-slate-400"}`} />
+                <span>5. Deals</span>
               </button>
             </div>
           </div>
@@ -2925,8 +2947,12 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
           companyProfile={companyProfile}
           onEnrich={handleEnrich}
           onPushToCrm={handlePushToCrm}
+          onOpenDeals={() => navigateToView("deals")}
         />
       )}
+
+      {/* VIEW 5: DEALS (Won & Closed Deals) */}
+      {currentView === "deals" && <DealsBoard isDarkMode={isDarkMode} />}
 
       {/* MODAL 1: AI SCRIBE (LeadIQ Scribe Outreach Generator) */}
       {scribeProspect && (

@@ -4,7 +4,9 @@ import { MarketingStageService } from "@/lib/services/marketingStageService";
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
-    const board = searchParams.get("board") === "sales" ? "sales" : "marketing";
+    const boardParam = searchParams.get("board");
+    const board =
+      boardParam === "sales" ? "sales" : boardParam === "deals" ? "deals" : "marketing";
     const leads = await MarketingStageService.listLeads(board);
     return NextResponse.json({ success: true, leads });
   } catch (err) {
