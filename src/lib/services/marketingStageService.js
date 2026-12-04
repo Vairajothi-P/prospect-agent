@@ -4,7 +4,15 @@ import { emailLogs, marketingStageHistory, marketingStageLeads, prospects } from
 import { ensureDatabaseSeeded } from "../../db/seed.js";
 import { ProspectService } from "./prospectService.js";
 
-const VALID_STAGES = new Set(["new_leads", "callback", "interest", "pricing"]);
+const BOARD_STAGE_MAP = {
+  marketing: ["new_leads", "callback", "interest", "pricing"],
+  sales: ["sales_new_leads", "sales_follow_ups", "sales_warm_up", "sales_conversion"]
+};
+
+const VALID_STAGES = new Set([
+  ...BOARD_STAGE_MAP.marketing,
+  ...BOARD_STAGE_MAP.sales
+]);
 
 function toIsoString(val) {
   if (!val) return new Date().toISOString();
@@ -43,7 +51,7 @@ function formatLead(row, historyRows = [], linkedProspect = null, emailRows = []
   const seenEmailKeys = new Set();
   const emailActivities = [];
   for (const e of emailRows || []) {
-    if (e.stage !== "callback") continue;
+    if (e.stage !== "callback" && !String(e.stage || "").startsWith("sales_")) continue;
     const direction = e.direction || "sent";
     const normMsgId = String(e.messageId || "").trim().toLowerCase();
     const tsMinute = e.sentAt ? toIsoString(e.sentAt).slice(0, 16) : "";
@@ -91,11 +99,12 @@ function formatLead(row, historyRows = [], linkedProspect = null, emailRows = []
 }
 
 export class MarketingStageService {
-  static async listLeads() {
+  static async listLeads(board = "marketing") {
     await ensureDatabaseSeeded();
     const db = getDb();
+    const allowedStages = new Set(BOARD_STAGE_MAP[board] || BOARD_STAGE_MAP.marketing);
 
-    const [leadRows, historyRows, emailRows] = await Promise.all([
+    const [allLeadRows, historyRows, emailRows] = await Promise.all([
       db
         .select()
         .from(marketingStageLeads)
@@ -109,6 +118,8 @@ export class MarketingStageService {
         .from(emailLogs)
         .orderBy(desc(emailLogs.sentAt), desc(emailLogs.id))
     ]);
+
+    const leadRows = allLeadRows.filter((row) => allowedStages.has(row.stage || "new_leads"));
 
     const prospectIds = Array.from(
       new Set(leadRows.map((l) => l.prospectId).filter(Boolean))
@@ -208,8 +219,10 @@ export class MarketingStageService {
       return { error: "Full name and company name are required.", status: 400 };
     }
 
-    const stage = VALID_STAGES.has(payload.stage) ? payload.stage : "new_leads";
-    const id = String(payload.id || `mkt_${Date.now()}`);
+    const isSalesBoard = payload.board === "sales" || String(payload.stage || "").startsWith("sales_");
+    const defaultStage = isSalesBoard ? "sales_new_leads" : "new_leads";
+    const stage = VALID_STAGES.has(payload.stage) ? payload.stage : defaultStage;
+    const id = String(payload.id || `${isSalesBoard ? "sales" : "mkt"}_${Date.now()}`);
     const note = String(payload.note || "").trim();
 
     await db.insert(marketingStageLeads).values({
@@ -233,7 +246,7 @@ export class MarketingStageService {
     await db.insert(marketingStageHistory).values({
       leadId: id,
       stage,
-      note: "Created in Marketing Stage"
+      note: isSalesBoard ? "Created in Sales Stage" : "Created in Marketing Stage"
     });
 
     const lead = await this.getLeadById(id);

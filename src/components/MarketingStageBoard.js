@@ -31,7 +31,10 @@ import {
   ArrowUpRight,
   ArrowDownLeft,
   Bell,
-  UserMinus
+  UserMinus,
+  Send,
+  MessageSquare,
+  History
 } from "lucide-react";
 
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
@@ -61,7 +64,7 @@ function getNoReply24hInfo(item, nowTs) {
   };
 }
 
-const STAGES = [
+const MARKETING_STAGES = [
   {
     id: "new_leads",
     label: "New Leads",
@@ -100,11 +103,54 @@ const STAGES = [
   }
 ];
 
+const SALES_STAGES = [
+  {
+    id: "sales_new_leads",
+    label: "New Leads",
+    dotColor: "bg-teal-500",
+    badgeBg: "bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800",
+    ringColor: "ring-teal-500/40 border-teal-400 bg-teal-50/30 dark:bg-teal-950/20",
+    icon: Users,
+    description: "Freshly pushed & incoming sales leads"
+  },
+  {
+    id: "sales_follow_ups",
+    label: "Follow Ups",
+    dotColor: "bg-blue-500",
+    badgeBg: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800",
+    ringColor: "ring-blue-500/40 border-blue-400 bg-blue-50/30 dark:bg-blue-950/20",
+    icon: PhoneCall,
+    description: "Active follow-up outreach & mail"
+  },
+  {
+    id: "sales_warm_up",
+    label: "Warm Up",
+    dotColor: "bg-amber-400",
+    badgeBg: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800",
+    ringColor: "ring-amber-400/40 border-amber-400 bg-amber-50/30 dark:bg-amber-950/20",
+    icon: Sparkles,
+    description: "Relationship warm-up & engagement"
+  },
+  {
+    id: "sales_conversion",
+    label: "Conversion",
+    dotColor: "bg-violet-500",
+    badgeBg: "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950/60 dark:text-violet-300 dark:border-violet-800",
+    ringColor: "ring-violet-500/40 border-violet-400 bg-violet-50/30 dark:bg-violet-950/20",
+    icon: DollarSign,
+    description: "Closing & deal conversion"
+  }
+];
+
 export default function MarketingStageBoard({
   prospects = [],
   isDarkMode = false,
-  onEnrich
+  onEnrich,
+  boardType = "marketing"
 }) {
+  const isSalesBoard = boardType === "sales";
+  const STAGES = isSalesBoard ? SALES_STAGES : MARKETING_STAGES;
+  const firstStageId = STAGES[0].id;
   const [dbItems, setDbItems] = useState([]);
   const [loadingLeads, setLoadingLeads] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
@@ -147,6 +193,111 @@ export default function MarketingStageBoard({
   const [isResendEmail, setIsResendEmail] = useState(false);
   const [removingMember, setRemovingMember] = useState(false);
 
+  // Warm Up Stage Deal Chatbot (Ollama)
+  const [warmUpRightMode, setWarmUpRightMode] = useState("history"); // "history" | "chat"
+  const [dealChatsByLeadId, setDealChatsByLeadId] = useState({});
+  const [dealChatInput, setDealChatInput] = useState("");
+  const [dealChatSending, setDealChatSending] = useState(false);
+  const [dealChatError, setDealChatError] = useState(null);
+  const [ollamaStatus, setOllamaStatus] = useState({
+    checked: false,
+    connected: false,
+    models: [],
+    selectedModel: "llama3.2"
+  });
+
+  const loadOllamaModels = async () => {
+    try {
+      const res = await fetch("/api/v1/sales/chat", { cache: "no-store" });
+      const data = await res.json();
+      if (data.success) {
+        setOllamaStatus((prev) => ({
+          checked: true,
+          connected: Boolean(data.connected),
+          models: Array.isArray(data.models) ? data.models : [],
+          selectedModel:
+            prev.selectedModel && data.models?.includes(prev.selectedModel)
+              ? prev.selectedModel
+              : data.defaultModel || prev.selectedModel || "llama3.2"
+        }));
+      }
+    } catch {
+      setOllamaStatus((prev) => ({ ...prev, checked: true, connected: false }));
+    }
+  };
+
+  const handleSendDealChat = async (customText = null, leadOverride = null) => {
+    const activeLead = leadOverride || selectedItem;
+    if (!activeLead || dealChatSending) return;
+
+    const text = String(customText !== null ? customText : dealChatInput).trim();
+    if (!text) return;
+
+    const leadId = activeLead.id;
+    const prevMessages = dealChatsByLeadId[leadId] || [];
+    const nextMessages = [
+      ...prevMessages,
+      { id: `u_${prevMessages.length + 1}`, role: "user", content: text }
+    ];
+
+    setDealChatsByLeadId((prev) => ({ ...prev, [leadId]: nextMessages }));
+    if (customText === null) setDealChatInput("");
+    setDealChatError(null);
+    setDealChatSending(true);
+
+    try {
+      const res = await fetch("/api/v1/sales/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: ollamaStatus.selectedModel,
+          messages: nextMessages.map((m) => ({ role: m.role, content: m.content })),
+          lead: {
+            fullName: activeLead.fullName,
+            title: activeLead.title,
+            companyName: activeLead.companyName,
+            industry: activeLead.industry,
+            icpScore: activeLead.icpScore,
+            leadSource: activeLead.leadSource,
+            quoteAmount: activeLead.quoteAmount,
+            note: activeLead.note,
+            stage: activeLead.stage,
+            history: activeLead.history,
+            emailActivities: activeLead.emailActivities
+          }
+        })
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        setDealChatError(data.error || "Failed to get response from Ollama.");
+        return;
+      }
+
+      setDealChatsByLeadId((prev) => ({
+        ...prev,
+        [leadId]: [
+          ...(prev[leadId] || nextMessages),
+          {
+            id: `a_${Date.now()}`,
+            role: "assistant",
+            content: data.reply,
+            model: data.model
+          }
+        ]
+      }));
+      setOllamaStatus((prev) => ({
+        ...prev,
+        checked: true,
+        connected: !data.fallback
+      }));
+    } catch (err) {
+      setDealChatError(err?.message || "Network error while talking to Ollama.");
+    } finally {
+      setDealChatSending(false);
+    }
+  };
+
   // Pending Stage Move Modal State (requires description before moving)
   const [pendingMove, setPendingMove] = useState(null); // { itemId, targetStageId } | null
   const [moveDescription, setMoveDescription] = useState("");
@@ -159,19 +310,19 @@ export default function MarketingStageBoard({
     phone: "",
     email: "",
     title: "",
-    stage: "new_leads",
+    stage: firstStageId,
     note: ""
   });
 
   const reloadStageItems = async () => {
     try {
-      const res = await fetch("/api/v1/marketing-stages", { cache: "no-store" });
+      const res = await fetch(`/api/v1/marketing-stages?board=${boardType}`, { cache: "no-store" });
       const data = await res.json();
       if (data.success && Array.isArray(data.leads)) {
         setDbItems(data.leads);
       }
     } catch (err) {
-      console.error("Failed to fetch marketing stage leads:", err);
+      console.error("Failed to fetch stage leads:", err);
     } finally {
       setLoadingLeads(false);
     }
@@ -264,13 +415,13 @@ export default function MarketingStageBoard({
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch("/api/v1/marketing-stages", { cache: "no-store" });
+        const res = await fetch(`/api/v1/marketing-stages?board=${boardType}`, { cache: "no-store" });
         const data = await res.json();
         if (!cancelled && data.success && Array.isArray(data.leads)) {
           setDbItems(data.leads);
         }
       } catch (err) {
-        console.error("Failed to load marketing stage leads:", err);
+        console.error("Failed to load stage leads:", err);
       } finally {
         if (!cancelled) {
           setLoadingLeads(false);
@@ -280,7 +431,7 @@ export default function MarketingStageBoard({
     return () => {
       cancelled = true;
     };
-  }, [prospects]);
+  }, [prospects, boardType, firstStageId]);
 
   // Keep a lightweight clock tick for 24-hour Callback no-reply notifications
   useEffect(() => {
@@ -396,6 +547,8 @@ export default function MarketingStageBoard({
     setReplySyncStatus(null);
     setSelectedActivity(null);
     setShowNotifications(false);
+    setWarmUpRightMode("history");
+    setDealChatError(null);
     const hasSentOrValidEmail =
       (item.email && item.email.includes("@") && !item.email.includes("***")) ||
       (item.emailActivities || []).length > 0;
@@ -487,17 +640,24 @@ export default function MarketingStageBoard({
     const name = item?.fullName || "there";
     const company = item?.companyName || "your team";
 
-    if (item?.stage === "pricing") {
+    if (item?.stage === "pricing" || item?.stage === "sales_conversion") {
       return {
         subject: `Pricing & next steps for ${company}`,
         body: `Hi ${name},\n\nThank you for your interest! As discussed, I'm sharing our pricing overview and next steps tailored for ${company}.\n\nPlease let me know if you'd like to review the plan options together on a quick call.\n\nBest regards,\nProspect AI Team`
       };
     }
 
-    if (item?.stage === "interest") {
+    if (item?.stage === "interest" || item?.stage === "sales_warm_up") {
       return {
         subject: `Following up on our discussion — ${company}`,
         body: `Hi ${name},\n\nGreat speaking with you! I wanted to share a quick follow-up for ${company} and see if you have any questions about how our platform can help your team.\n\nWould you be available for a 15-minute walkthrough this week?\n\nBest regards,\nProspect AI Team`
+      };
+    }
+
+    if (item?.stage === "sales_new_leads") {
+      return {
+        subject: `Quick introduction for ${company}`,
+        body: `Hi ${name},\n\nI noticed ${company} and wanted to reach out briefly about how our platform helps teams automate prospecting and revenue follow-ups.\n\nWould you be open to a quick 10-minute chat this week?\n\nBest regards,\nProspect AI Team`
       };
     }
 
@@ -582,12 +742,13 @@ export default function MarketingStageBoard({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          board: boardType,
           fullName: newLeadForm.fullName.trim(),
           companyName: newLeadForm.companyName.trim(),
           phone: newLeadForm.phone.trim(),
           email: newLeadForm.email.trim(),
           title: newLeadForm.title.trim() || "Prospect Lead",
-          stage: newLeadForm.stage,
+          stage: newLeadForm.stage || firstStageId,
           note: newLeadForm.note.trim()
         })
       });
@@ -600,7 +761,7 @@ export default function MarketingStageBoard({
           phone: "",
           email: "",
           title: "",
-          stage: "new_leads",
+          stage: firstStageId,
           note: ""
         });
         setShowAddModal(false);
@@ -833,8 +994,14 @@ export default function MarketingStageBoard({
       {/* Lead Stage Detail Modal (Two-column layout with General Information, Stage History & Bottom Pipeline) */}
       {selectedItem && (() => {
         const currentStageObj = STAGES.find(s => s.id === selectedItem.stage) || STAGES[0];
+        const currentStageIdx = STAGES.findIndex(s => s.id === selectedItem.stage);
+        const nextStage =
+          currentStageIdx >= 0 && currentStageIdx < STAGES.length - 1
+            ? STAGES[currentStageIdx + 1]
+            : null;
         const stageHistory = selectedItem.history || [];
-        const isNewLeadsStage = selectedItem.stage === "new_leads";
+        const isNewLeadsStage =
+          selectedItem.stage === "new_leads" || selectedItem.stage === "sales_new_leads";
         const isCallbackStage = selectedItem.stage === "callback";
         const callbackEmailActivities = isCallbackStage ? (selectedItem.emailActivities || []) : [];
         const sentEmailCount = callbackEmailActivities.filter(e => e.direction !== "received").length;
@@ -1155,20 +1322,52 @@ export default function MarketingStageBoard({
                     </div>
                   )}
 
-                  {!isNewLeadsStage && (
+                  {(!isNewLeadsStage || isSalesBoard) && (
                     <button
                       type="button"
                       onClick={() => {
                         setShowNotifications(false);
                         handleOpenEmailModal(selectedItem);
                       }}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${isDarkMode
-                        ? "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
-                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 shadow-2xs"
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${isSalesBoard
+                        ? "border-teal-200 bg-teal-50 text-[#097391] hover:bg-teal-100 dark:border-teal-800 dark:bg-teal-950/50 dark:text-teal-300"
+                        : isDarkMode
+                          ? "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+                          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 shadow-2xs"
                         }`}
                     >
-                      <Mail className="w-3.5 h-3.5 text-slate-500" />
-                      <span>Email</span>
+                      <Mail className="w-3.5 h-3.5" />
+                      <span>{isSalesBoard ? "Send Mail" : "Email"}</span>
+                    </button>
+                  )}
+
+                  {selectedItem.stage === "sales_warm_up" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowNotifications(false);
+                        const nextMode = warmUpRightMode === "chat" ? "history" : "chat";
+                        setWarmUpRightMode(nextMode);
+                        if (nextMode === "chat") {
+                          loadOllamaModels();
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${warmUpRightMode === "chat"
+                        ? "border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
+                        : "border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100 dark:border-violet-800 dark:bg-violet-950/50 dark:text-violet-300"
+                        }`}
+                    >
+                      {warmUpRightMode === "chat" ? (
+                        <>
+                          <History className="w-3.5 h-3.5" />
+                          <span>Stage History</span>
+                        </>
+                      ) : (
+                        <>
+                          <MessageSquare className="w-3.5 h-3.5" />
+                          <span>Chat</span>
+                        </>
+                      )}
                     </button>
                   )}
 
@@ -1212,8 +1411,10 @@ export default function MarketingStageBoard({
 
               {/* Middle Split: Single column on New Leads | Two-column with Stage History on Callback, Interest & Pricing */}
               <div
-                className={`flex-1 grid min-h-[300px] overflow-hidden ${
-                  isNewLeadsStage ? "grid-cols-1" : "grid-cols-1 md:grid-cols-[310px_1fr]"
+                className={`flex-1 grid min-h-0 overflow-hidden ${
+                  isNewLeadsStage
+                    ? "grid-cols-1"
+                    : "grid-cols-1 md:grid-cols-[310px_1fr] md:grid-rows-[minmax(0,1fr)]"
                 }`}
               >
                 {/* Left Column: GENERAL INFORMATION */}
@@ -1321,23 +1522,169 @@ export default function MarketingStageBoard({
                       </div>
                     )}
 
-                    {matchedRawProspect && !matchedRawProspect.contact?.isUnlocked && onEnrich && (
+                    {((matchedRawProspect && !matchedRawProspect.contact?.isUnlocked && onEnrich) || isSalesBoard) && (
                       <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                        <button
-                          type="button"
-                          onClick={() => onEnrich(matchedRawProspect.id)}
-                          className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1.5 rounded-lg border border-teal-200 bg-teal-50 text-teal-700 hover:bg-teal-100 cursor-pointer"
-                        >
-                          <Unlock className="w-3 h-3" />
-                          <span>Unlock Contact</span>
-                        </button>
+                        {matchedRawProspect && !matchedRawProspect.contact?.isUnlocked && onEnrich && (
+                          <button
+                            type="button"
+                            onClick={() => onEnrich(matchedRawProspect.id)}
+                            className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1.5 rounded-lg border border-teal-200 bg-teal-50 text-teal-700 hover:bg-teal-100 cursor-pointer"
+                          >
+                            <Unlock className="w-3 h-3" />
+                            <span>Unlock Contact</span>
+                          </button>
+                        )}
+                        {isSalesBoard && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowNotifications(false);
+                              handleOpenEmailModal(selectedItem);
+                            }}
+                            className="inline-flex items-center gap-1.5 text-[11px] font-bold px-3 py-1.5 rounded-lg border border-[#097391]/25 bg-[#097391]/10 text-[#097391] hover:bg-[#097391]/15 dark:border-teal-700 dark:bg-teal-950/60 dark:text-teal-300 cursor-pointer"
+                          >
+                            <Mail className="w-3.5 h-3.5" />
+                            <span>Send Mail</span>
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
                 </div>
 
-                {/* Right Column: Stage History (Lines + Ring Points + Clickable Activity Cards) */}
-                {!isNewLeadsStage && (
+                {/* Right Column: Warm Up Ollama Deal Chatbot OR Stage History */}
+                {selectedItem.stage === "sales_warm_up" && warmUpRightMode === "chat" ? (
+                  <div className="p-5 flex flex-col h-full min-h-[340px] max-h-full overflow-hidden">
+                    {/* Chatbot Header: Contact Name + Online Status */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
+                      <div>
+                        <h4 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 leading-tight">
+                          {selectedItem.fullName}
+                        </h4>
+                        <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 mt-0.5">
+                          <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                          Online
+                        </span>
+                      </div>
+
+                      {(dealChatsByLeadId[selectedItem.id] || []).length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDealChatsByLeadId((prev) => ({ ...prev, [selectedItem.id]: [] }));
+                            setDealChatError(null);
+                          }}
+                          className="text-[11px] font-semibold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer px-1.5 py-1"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Messages Area */}
+                    <div className="flex-1 overflow-y-auto py-3 space-y-3 min-h-0">
+                      {(dealChatsByLeadId[selectedItem.id] || []).length === 0 ? (
+                        <div className="h-full flex flex-col items-center justify-center text-center px-3 gap-3">
+                          <div>
+                            <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                              Chat with {selectedItem.fullName}
+                            </p>
+                            <p className="text-[11px] text-slate-400 mt-0.5 max-w-xs">
+                              Discuss deal strategy, objection handling, pricing angles, or next steps to move {selectedItem.fullName} to Conversion.
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center justify-center gap-1.5 mt-1">
+                            {[
+                              "Summarize deal & next steps",
+                              "Draft warm-up pitch",
+                              "Handle pricing objections",
+                              "How to move to Conversion?"
+                            ].map((prompt) => (
+                              <button
+                                key={prompt}
+                                type="button"
+                                onClick={() => handleSendDealChat(prompt, selectedItem)}
+                                className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border transition-colors cursor-pointer ${isDarkMode
+                                  ? "border-slate-700 bg-slate-800 text-slate-200 hover:border-teal-600"
+                                  : "border-slate-200 bg-slate-50 text-slate-700 hover:border-[#097391]/40 hover:bg-teal-50/40"
+                                  }`}
+                              >
+                                {prompt}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        (dealChatsByLeadId[selectedItem.id] || []).map((msg) => (
+                          <div
+                            key={msg.id}
+                            className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+                          >
+                            <div
+                              className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap ${msg.role === "user"
+                                ? "bg-gradient-to-r from-[#097391] to-[#0d9488] text-white rounded-br-sm"
+                                : isDarkMode
+                                  ? "bg-slate-800 border border-slate-700 text-slate-100 rounded-bl-sm"
+                                  : "bg-slate-100/90 border border-slate-200/80 text-slate-800 rounded-bl-sm"
+                                }`}
+                            >
+                              {msg.content}
+                            </div>
+                          </div>
+                        ))
+                      )}
+
+                      {dealChatSending && (
+                        <div className="flex justify-start">
+                          <div
+                            className={`rounded-2xl rounded-bl-sm px-3.5 py-2 text-xs font-medium flex items-center gap-2 ${isDarkMode
+                              ? "bg-slate-800 border border-slate-700 text-slate-300"
+                              : "bg-slate-100 text-slate-600"
+                              }`}
+                          >
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#097391]" />
+                            <span>Typing...</span>
+                          </div>
+                        </div>
+                      )}
+
+                      {dealChatError && (
+                        <div className="rounded-xl border border-red-200 bg-red-50/90 dark:border-red-900/60 dark:bg-red-950/40 px-3 py-2 text-[11px] text-red-700 dark:text-red-300 flex items-start gap-2">
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                          <span>{dealChatError}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Input Box */}
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        handleSendDealChat();
+                      }}
+                      className="pt-2.5 border-t border-slate-200/80 dark:border-slate-800 flex items-center gap-2 shrink-0"
+                    >
+                      <input
+                        type="text"
+                        value={dealChatInput}
+                        onChange={(e) => setDealChatInput(e.target.value)}
+                        placeholder={`Ask about ${selectedItem.companyName} deal...`}
+                        className={`flex-1 h-9 px-3 rounded-xl border text-xs focus:outline-none focus:border-teal-500 ${isDarkMode
+                          ? "bg-slate-800 border-slate-700 text-slate-100 placeholder-slate-500"
+                          : "bg-white border-slate-200 text-slate-800 placeholder-slate-400"
+                          }`}
+                      />
+                      <button
+                        type="submit"
+                        disabled={dealChatSending || !dealChatInput.trim()}
+                        className="h-9 px-3.5 rounded-xl bg-gradient-to-r from-[#097391] to-[#0d9488] hover:opacity-95 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        <span>Send</span>
+                      </button>
+                    </form>
+                  </div>
+                ) : !isNewLeadsStage ? (
                   <div className="p-6 overflow-y-auto flex flex-col">
                     <div className="flex flex-col flex-1">
                       <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
@@ -1567,11 +1914,11 @@ export default function MarketingStageBoard({
                       )}
                     </div>
                   </div>
-                )}
+                ) : null}
               </div>
 
-              {/* Bottom Bar: Move to Callback Stage button on New Leads | Horizontal Lead Pipeline on Callback, Interest & Pricing */}
-              {isNewLeadsStage ? (
+              {/* Bottom Bar: Full-width Move to Next Stage CTA on New Leads | Horizontal Lead Pipeline + Move Next CTA */}
+              {isNewLeadsStage && nextStage ? (
                 <div
                   className={`px-5 py-3.5 border-t flex items-center justify-end shrink-0 ${isDarkMode
                     ? "bg-slate-900/90 border-slate-800"
@@ -1580,10 +1927,10 @@ export default function MarketingStageBoard({
                 >
                   <button
                     type="button"
-                    onClick={() => requestStageMove(selectedItem.id, "callback")}
+                    onClick={() => requestStageMove(selectedItem.id, nextStage.id)}
                     className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#097391] to-[#0d9488] hover:opacity-95 text-white text-xs sm:text-sm font-semibold shadow-sm transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-[0.99]"
                   >
-                    <span>Move to Callback Stage</span>
+                    <span>{isSalesBoard ? `Move to ${nextStage.label}` : "Move to Callback Stage"}</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
@@ -2403,10 +2750,11 @@ export default function MarketingStageBoard({
                       : "bg-white border-slate-200 text-slate-800"
                       }`}
                   >
-                    <option value="new_leads">New Leads</option>
-                    <option value="callback">Callback</option>
-                    <option value="interest">Interest</option>
-                    <option value="pricing">Pricing</option>
+                    {STAGES.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>

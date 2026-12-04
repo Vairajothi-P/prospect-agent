@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { MarketingStageService } from "@/lib/services/marketingStageService";
 
-export async function GET() {
+export async function GET(request) {
   try {
-    const leads = await MarketingStageService.listLeads();
+    const { searchParams } = new URL(request.url);
+    const board = searchParams.get("board") === "sales" ? "sales" : "marketing";
+    const leads = await MarketingStageService.listLeads(board);
     return NextResponse.json({ success: true, leads });
   } catch (err) {
     return NextResponse.json(

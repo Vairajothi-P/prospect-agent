@@ -95,7 +95,7 @@ function rowToCrmRecord(row) {
   };
 }
 
-async function ensureMarketingStageLead(db, params) {
+async function ensureMarketingStageLead(db, params, targetStage = "new_leads") {
   const {
     prospectId,
     prospect,
@@ -109,24 +109,27 @@ async function ensureMarketingStageLead(db, params) {
     notesText
   } = params;
 
+  const isSalesBoard = targetStage.startsWith("sales_");
+  const boardStages = isSalesBoard
+    ? ["sales_new_leads", "sales_follow_ups", "sales_warm_up", "sales_conversion"]
+    : ["new_leads", "callback", "interest", "pricing"];
+
   let existingLead = null;
 
   if (prospectId) {
     const rows = await db
       .select()
       .from(marketingStageLeads)
-      .where(eq(marketingStageLeads.prospectId, prospectId))
-      .limit(1);
-    if (rows.length > 0) existingLead = rows[0];
+      .where(eq(marketingStageLeads.prospectId, prospectId));
+    existingLead = rows.find((r) => boardStages.includes(r.stage)) || null;
   }
 
   if (!existingLead && email) {
     const rows = await db
       .select()
       .from(marketingStageLeads)
-      .where(sql`lower(${marketingStageLeads.email}) = lower(${email})`)
-      .limit(1);
-    if (rows.length > 0) existingLead = rows[0];
+      .where(sql`lower(${marketingStageLeads.email}) = lower(${email})`);
+    existingLead = rows.find((r) => boardStages.includes(r.stage)) || null;
   }
 
   const isUnlocked = Boolean(prospect?.contact?.isUnlocked ?? prospect?.isUnlocked ?? false);
@@ -145,9 +148,12 @@ async function ensureMarketingStageLead(db, params) {
     return existingLead;
   }
 
-  let leadId = prospectId
-    ? prospectId
-    : `lead_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const baseId = prospectId
+    ? isSalesBoard
+      ? `sales_${prospectId}`
+      : prospectId
+    : `${isSalesBoard ? "sales" : "lead"}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  let leadId = baseId;
 
   if (prospectId) {
     const idCheck = await db
@@ -156,7 +162,7 @@ async function ensureMarketingStageLead(db, params) {
       .where(eq(marketingStageLeads.id, leadId))
       .limit(1);
     if (idCheck.length > 0) {
-      leadId = `lead_${prospectId}_${Date.now().toString().slice(-4)}`;
+      leadId = `${isSalesBoard ? "sales" : "lead"}_${prospectId}_${Date.now().toString().slice(-4)}`;
     }
   }
 
@@ -174,7 +180,7 @@ async function ensureMarketingStageLead(db, params) {
       email: email || "",
       isUnlocked,
       icpScore: Number(leadScore) || 85,
-      stage: "new_leads",
+      stage: targetStage,
       note: notesText || "",
       quoteAmount: "",
       callbackAt: ""
@@ -183,8 +189,8 @@ async function ensureMarketingStageLead(db, params) {
 
   await db.insert(marketingStageHistory).values({
     leadId: created.id,
-    stage: "new_leads",
-    note: "Added to New Leads via Push to CRM"
+    stage: targetStage,
+    note: isSalesBoard ? "Added to Sales Stage New Leads via Push to CRM" : "Added to New Leads via Push to CRM"
   });
 
   return created;
@@ -370,8 +376,8 @@ export class CrmBridgeService {
       };
     }
 
-    // Ensure lead also exists in Marketing Stage New Leads column in DB
-    await ensureMarketingStageLead(db, {
+    // Ensure lead also exists in Marketing Stage & Sales Stage New Leads columns in DB
+    const stageLeadParams = {
       prospectId,
       prospect,
       fullName,
@@ -382,7 +388,9 @@ export class CrmBridgeService {
       designation,
       leadScore,
       notesText
-    });
+    };
+    await ensureMarketingStageLead(db, stageLeadParams, "new_leads");
+    await ensureMarketingStageLead(db, stageLeadParams, "sales_new_leads");
 
     // Guarantee persistence directly into crm-prospect
     const crmLeadPayload = {

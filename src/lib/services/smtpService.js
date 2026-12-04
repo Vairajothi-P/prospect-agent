@@ -111,11 +111,11 @@ export async function sendEmailViaSmtp({ to, subject, body, styles, attachment, 
       isRead: true
     });
 
-    // Track email activity in Stage History only for Callback stage
-    if (validLead && validLead.stage === "callback") {
+    // Track email activity in Stage History for Callback and Sales Stage leads
+    if (validLead && (validLead.stage === "callback" || String(validLead.stage || "").startsWith("sales_"))) {
       await db.insert(marketingStageHistory).values({
         leadId: validLead.id,
-        stage: "callback",
+        stage: validLead.stage,
         note: `Sent email: ${resolvedSubject}`
       });
     }
