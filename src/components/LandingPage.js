@@ -358,7 +358,6 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
                 className="rounded-xl bg-[#097391] hover:bg-[#075f78] px-6 py-2.5 text-sm font-bold text-white shadow-lg shadow-[#097391]/25 hover:scale-105 transition-all cursor-pointer flex items-center gap-2 group active:scale-95"
                 title="Launch Prospect AI Platform"
               >
-                <Sparkles className="w-4 h-4 text-cyan-200 transition-transform group-hover:rotate-12" />
                 <span>Launch Prospect AI</span>
                 <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
               </button>
@@ -367,36 +366,31 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
         </div>
       </header>
 
-      {/* 2. Hero Section (Blurred CRM Banner + Boxless Open ICP Orbit Showcase) */}
-      <section id="platform" className="relative -mt-[86px] overflow-hidden">
-        {/* Top Hero Banner (inset-0 backdrop covers only top headline, CTAs & stats cleanly) */}
-        <div className="relative isolate pt-[124px] pb-14 sm:pt-[140px] sm:pb-16 overflow-hidden">
-          {/* Blurred CRM Pipeline, Customer Nodes & Revenue Analytics Backdrop */}
+      {/* 2. Hero Section (Luminous Light SaaS Mesh + Architectural Grid + Open ICP Orbit Showcase) */}
+      <section id="platform" className="relative overflow-hidden">
+        {/* Top Hero Banner */}
+        <div className="relative isolate pt-10 pb-12 sm:pt-14 sm:pb-16 overflow-hidden">
+          {/* Clean Luminous Light Aurora & Architectural Grid Backdrop */}
           <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none select-none">
-            <img
-              src="/hero-crm.jpg"
-              alt=""
-              aria-hidden="true"
-              className="w-full h-full object-cover object-center blur-[3px] scale-[1.03] saturate-[1.12]"
-            />
-            {/* Focused Center Contrast Vignette so text pops sharply while CRM Kanban cards & pipeline charts remain clearly visible */}
-            <div className="absolute inset-0 bg-gradient-to-b from-[#071729]/30 via-transparent to-[#071729]/25" />
-            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_46%,rgba(7,23,41,0.58)_0%,rgba(7,23,41,0.22)_58%,rgba(7,23,41,0.08)_100%)]" />
-            {/* Smooth Fade into #fdfdfd right above the Open Showcase */}
-            <div className="absolute inset-x-0 bottom-0 h-28 sm:h-36 bg-gradient-to-b from-transparent via-[#fdfdfd]/85 to-[#fdfdfd]" />
+            <div className="absolute inset-0 bg-gradient-to-b from-[#f0f9ff]/80 via-[#f8fafc]/70 to-[#fdfdfd]" />
+            <div className="absolute -top-24 -left-20 w-[480px] h-[480px] rounded-full bg-[#059669]/10 blur-3xl" />
+            <div className="absolute -top-20 -right-20 w-[500px] h-[500px] rounded-full bg-[#2563eb]/10 blur-3xl" />
+            <div className="absolute top-12 left-1/2 -translate-x-1/2 w-[540px] h-[260px] rounded-full bg-[#097391]/8 blur-3xl" />
+            <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(148,163,184,0.13)_1px,transparent_1px),linear-gradient(to_bottom,rgba(148,163,184,0.13)_1px,transparent_1px)] bg-[size:44px_44px] [mask-image:radial-gradient(ellipse_78%_68%_at_50%_38%,#000_35%,transparent_100%)]" />
+            <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-b from-transparent to-[#fdfdfd]" />
           </div>
 
           <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center flex flex-col items-center">
             {/* Main Hero Headline */}
-            <h1 className="text-3xl sm:text-4xl md:text-6xl font-black leading-tight tracking-tight text-white max-w-5xl text-balance drop-shadow-[0_4px_22px_rgba(0,0,0,0.45)]">
+            <h1 className="text-3xl sm:text-4xl md:text-6xl font-black leading-tight tracking-tight text-[#0f172a] max-w-5xl text-balance">
               Turn Live Buying Signals into{" "}
-              <span className="bg-gradient-to-r from-[#38bdf8] via-[#2dd4bf] to-[#34d399] bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-[#2563eb] via-[#097391] to-[#059669] bg-clip-text text-transparent">
                 Predictable Revenue Pipeline
               </span>
             </h1>
 
             {/* Subtitle */}
-            <p className="mt-6 text-slate-100 max-w-2xl text-base md:text-lg font-medium leading-relaxed text-balance drop-shadow-[0_2px_12px_rgba(0,0,0,0.6)]">
+            <p className="mt-6 text-slate-600 max-w-2xl text-base md:text-lg font-medium leading-relaxed text-balance">
               A unified platform that connects autonomous prospect discovery, waterfall enrichment, and multi-angle AI outreach into one powerful system. Scale faster and stay profitable.
             </p>
 
@@ -404,35 +398,34 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
             <div className="mt-8 flex flex-col sm:flex-row gap-4 w-full sm:w-auto">
               <button
                 onClick={onLaunchProspectAI}
-                className="inline-flex items-center justify-center gap-3 rounded-full bg-gradient-to-r from-[#0ea5e9] via-[#097391] to-[#059669] hover:brightness-110 border border-cyan-300/40 text-white px-8 py-4 font-black shadow-[0_14px_34px_rgba(6,182,212,0.38)] transition-all hover:scale-105 cursor-pointer active:scale-95"
+                className="inline-flex items-center justify-center gap-3 rounded-full bg-[#097391] hover:bg-[#075f78] text-white px-8 py-4 font-black shadow-xl hover:shadow-[#097391]/35 transition-all hover:scale-105 cursor-pointer active:scale-95"
               >
-                <Sparkles className="w-5 h-5 text-cyan-200" />
                 <span>Launch Prospect AI</span>
                 <ArrowRight className="w-5 h-5" />
               </button>
 
               <button
                 onClick={onExploreHub}
-                className="inline-flex items-center justify-center gap-3 rounded-full border border-white bg-white/95 hover:bg-white px-8 py-4 text-[#0f172a] font-black shadow-[0_12px_30px_rgba(0,0,0,0.24)] transition-all hover:scale-[1.02] cursor-pointer active:scale-95"
+                className="inline-flex items-center justify-center gap-3 rounded-full border-2 border-slate-200 bg-white/90 hover:bg-white px-8 py-4 text-[#0f172a] font-black shadow-xs transition-all hover:border-slate-300 cursor-pointer active:scale-95"
               >
                 <Zap className="w-4 h-4 text-[#097391]" />
                 <span>Explore Live Hub</span>
               </button>
             </div>
 
-            {/* Micro Stat Highlights with Left Border in Elevated Frosted Glass Card */}
-            <div className="mt-10 inline-flex flex-wrap items-center justify-center gap-6 md:gap-12 text-left rounded-2xl bg-white/95 backdrop-blur-xl border border-white shadow-[0_18px_45px_rgba(7,21,38,0.28)] px-6 py-4 sm:px-10 sm:py-5">
+            {/* Micro Stat Highlights with Left Border */}
+            <div className="mt-10 inline-flex flex-wrap items-center justify-center gap-6 md:gap-12 text-left rounded-2xl bg-white/85 backdrop-blur-md border border-slate-200/80 shadow-[0_10px_30px_rgba(15,23,42,0.05)] px-6 py-4 sm:px-10 sm:py-5">
               <div className="border-l-4 border-[#059669] pl-4">
                 <p className="text-2xl md:text-4xl font-black text-[#0f172a]">3x</p>
-                <p className="text-[10px] md:text-xs font-bold text-slate-600 uppercase tracking-widest">Pipeline Growth</p>
+                <p className="text-[10px] md:text-xs font-bold text-slate-500 uppercase tracking-widest">Pipeline Growth</p>
               </div>
               <div className="border-l-4 border-[#2563eb] pl-4">
                 <p className="text-2xl md:text-4xl font-black text-[#0f172a]">98%</p>
-                <p className="text-[10px] md:text-xs font-bold text-slate-600 uppercase tracking-widest">Verified Accuracy</p>
+                <p className="text-[10px] md:text-xs font-bold text-slate-500 uppercase tracking-widest">Verified Accuracy</p>
               </div>
               <div className="border-l-4 border-[#0f172a] pl-4">
                 <p className="text-2xl md:text-4xl font-black text-[#0f172a]">Zero</p>
-                <p className="text-[10px] md:text-xs font-bold text-slate-600 uppercase tracking-widest">Manual SDR Admin</p>
+                <p className="text-[10px] md:text-xs font-bold text-slate-500 uppercase tracking-widest">Manual SDR Admin</p>
               </div>
             </div>
           </div>

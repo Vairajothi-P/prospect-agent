@@ -569,7 +569,10 @@ export default function MarketingStageBoard({
       if (data.success && data.lead) {
         setDbItems(prev => prev.map(item => (item.id === itemId ? data.lead : item)));
         if (selectedItemId === itemId) {
-          setEditForm(prev => ({ ...prev, note: desc }));
+          setSelectedItemId(null);
+          setShowEditModal(false);
+          setShowNotifications(false);
+          setSelectedActivity(null);
         }
       }
     } catch (err) {
