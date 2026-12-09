@@ -179,3 +179,58 @@ export const emailLogs = pgTable("email_logs", {
   isRead: boolean("is_read").notNull().default(false),
   sentAt: timestamp("sent_at", { withTimezone: true }).defaultNow().notNull()
 });
+
+// 9. Admin Panel Users
+export const adminUsers = pgTable("admin_users", {
+  id: text("id").primaryKey(),
+  email: text("email").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  name: text("name").notNull().default("Admin Kumar"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
+});
+
+// 10. Admin Panel DB Sessions
+export const adminSessions = pgTable("admin_sessions", {
+  token: text("token").primaryKey(),
+  adminUserId: text("admin_user_id")
+    .notNull()
+    .references(() => adminUsers.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+});
+
+// 11. Admin Panel Settings
+export const adminSettings = pgTable("admin_settings", {
+  id: serial("id").primaryKey(),
+  adminName: text("admin_name").notNull().default("Admin Kumar"),
+  email: text("email").notNull().default("admin@company.com"),
+  defaultStage: text("default_stage").notNull().default("marketing"),
+  notifyOnNewLead: boolean("notify_on_new_lead").notNull().default(true),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
+});
+
+// 12. Admin Panel Email Drafts
+export const adminEmailDrafts = pgTable("admin_email_drafts", {
+  id: text("id").primaryKey(),
+  stage: text("stage").notNull().default("marketing"),
+  subject: text("subject").notNull(),
+  body: text("body").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
+});
+
+// 13. CRM Integration & Sync Settings (replaces browser localStorage)
+export const crmIntegrationSettings = pgTable("crm_integration_settings", {
+  id: serial("id").primaryKey(),
+  webhookUrl: text("webhook_url").notNull().default(""),
+  apiKey: text("api_key").notNull().default("pk_live_pibi_98a2f4b1d7c0"),
+  odooConfig: jsonb("odoo_config").notNull().default({
+    url: "",
+    db: "",
+    username: "",
+    apiKey: "",
+    enabled: false
+  }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
+});

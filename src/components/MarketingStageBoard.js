@@ -2052,7 +2052,7 @@ export default function MarketingStageBoard({
                     })}
                   </div>
 
-                  {selectedItem.stage === "sales_conversion" && (
+                  {(selectedItem.stage === "pricing" || selectedItem.stage === "sales_conversion") && (
                     <div className="flex items-center gap-2 ml-auto shrink-0">
                       <button
                         type="button"

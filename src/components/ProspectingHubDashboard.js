@@ -32,7 +32,6 @@ import {
   AlertTriangle,
   User,
   LogOut,
-  ShieldCheck,
   X,
   HelpCircle,
   Plus,
@@ -52,7 +51,6 @@ import {
 import LandingPage from "./LandingPage";
 import MarketingStageBoard from "./MarketingStageBoard";
 import DealsBoard from "./DealsBoard";
-import AdminBoard from "./AdminBoard";
 
 // Inline LinkedIn Icon SVG
 function LinkedInIcon(props) {
@@ -67,7 +65,7 @@ function LinkedInIcon(props) {
 function PiBiLogo({ className = "h-7 w-auto", ...props }) {
   return (
     <img
-      src="/pibi-logo.png"
+      src="/pibi-logo.webp"
       alt="PiBi Logo"
       className={`object-contain ${className}`}
       {...props}
@@ -76,7 +74,7 @@ function PiBiLogo({ className = "h-7 w-auto", ...props }) {
 }
 
 export default function ProspectingHubDashboard({ initialView = "landing" }) {
-  // Main view state: "landing" | "company_onboarding" (/company-profile) | "prospect_hub" (/prospect-hub, /crm) | "marketing_stage" (/marketing-stage) | "sales_stage" (/sales-stage) | "deals" (/deals) | "admin" (/admin)
+  // Main view state: "landing" | "company_onboarding" (/company-profile) | "prospect_hub" (/prospect-hub, /crm) | "marketing_stage" (/marketing-stage) | "sales_stage" (/sales-stage) | "deals" (/deals)
   const [currentView, setCurrentView] = useState(initialView);
 
   // Synchronized navigation between routes and views
@@ -88,7 +86,6 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
     else if (view === "marketing_stage") path = "/marketing-stage";
     else if (view === "sales_stage") path = "/sales-stage";
     else if (view === "deals") path = "/deals";
-    else if (view === "admin") path = "/admin";
 
     if (typeof window !== "undefined") {
       if (window.location.pathname !== path) {
@@ -118,8 +115,6 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
         setCurrentView("sales_stage");
       } else if (pathname === "/deals") {
         setCurrentView("deals");
-      } else if (pathname === "/admin") {
-        setCurrentView("admin");
       } else if (pathname === "" || pathname === "/") {
         if (initialView && initialView !== "landing") {
           setCurrentView(initialView);
@@ -134,9 +129,7 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
                     ? "/sales-stage"
                     : initialView === "deals"
                       ? "/deals"
-                      : initialView === "admin"
-                        ? "/admin"
-                        : "/";
+                      : "/";
           if (target !== "/" && window.location.pathname !== target) {
             window.history.replaceState(null, "", target);
           }
@@ -450,30 +443,37 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
     }
   };
 
-  // Load saved CRM settings from localStorage on client mount
+  // Load saved CRM settings from PostgreSQL on client mount
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("prospect_crm_settings");
-      if (saved) {
-        try {
-          const parsed = JSON.parse(saved);
-          Promise.resolve().then(() => {
-            setSettingsForm(prev => ({
-              ...prev,
-              ...parsed,
-              odoo: {
-                ...prev.odoo,
-                ...(parsed.odoo || {}),
-                odooUrl: parsed.odoo?.odooUrl || prev.odoo.odooUrl,
-                db: parsed.odoo?.db || prev.odoo.db,
-                apiKey: parsed.odoo?.apiKey || prev.odoo.apiKey,
-                login: parsed.odoo?.login || prev.odoo.login
-              }
-            }));
-          });
-        } catch (_) {}
+    let active = true;
+    const loadCrmSettings = async () => {
+      try {
+        const res = await fetch("/api/v1/crm/settings", { cache: "no-store" });
+        const data = await res.json();
+        if (active && res.ok && data.success && data.settings) {
+          const saved = data.settings;
+          setSettingsForm(prev => ({
+            ...prev,
+            webhookUrl: saved.webhookUrl ?? prev.webhookUrl,
+            apiKey: saved.apiKey || prev.apiKey,
+            odoo: {
+              ...prev.odoo,
+              ...(saved.odooConfig || {}),
+              odooUrl: saved.odooConfig?.url || prev.odoo.odooUrl,
+              db: saved.odooConfig?.db || prev.odoo.db,
+              apiKey: saved.odooConfig?.apiKey || prev.odoo.apiKey,
+              login: saved.odooConfig?.username || prev.odoo.login
+            }
+          }));
+        }
+      } catch (err) {
+        console.error("Failed to load CRM settings from DB:", err);
       }
-    }
+    };
+    loadCrmSettings();
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Alerts List State
@@ -933,14 +933,14 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
           prev.map(p =>
             p.id === prospect.id
               ? {
-                  ...p,
-                  crmStatus: {
-                    ...p.crmStatus,
-                    isSynced: true,
-                    syncedLeadId: data.crmRecordId || p.crmStatus?.syncedLeadId,
-                    syncedAt: new Date().toISOString()
-                  }
+                ...p,
+                crmStatus: {
+                  ...p.crmStatus,
+                  isSynced: true,
+                  syncedLeadId: data.crmRecordId || p.crmStatus?.syncedLeadId,
+                  syncedAt: new Date().toISOString()
                 }
+              }
               : p
           )
         );
@@ -982,408 +982,428 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
   return (
     <div className={`min-h-screen flex flex-col font-sans transition-colors duration-200 ${isDarkMode ? "bg-[#0B0F19] text-slate-100" : "bg-[#F8FAFC] text-slate-900"
       }`}>
-      {/* 1. Global PiBi Prospect AI Top Navigation Bar */}
-      <header className={`border-b sticky top-0 z-50 px-6 py-2.5 shadow-2xs transition-colors duration-200 ${isDarkMode ? "bg-[#0D1117] border-slate-800" : "bg-white border-slate-200"
-        }`}>
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
-          {/* Left: Brand Logo & Growth AI */}
-          <div className="flex items-center gap-3.5 shrink-0">
-            <div
-              onClick={() => navigateToView("landing")}
-              className="flex items-center gap-2.5 cursor-pointer select-none group"
-              title="Return to Landing Page"
-            >
-              <PiBiLogo className="h-8 w-auto shrink-0 transition-transform group-hover:scale-105" />
-              <span className="text-xl font-bold tracking-tight bg-gradient-to-r from-[#2563eb] to-[#059669] bg-clip-text text-transparent">
-                Prospect AI
-              </span>
-            </div>
-          </div>
-
-          {/* Right Header Controls - Admin + Alerts, Settings, Dark Mode, Profile */}
-          <div className="flex items-center gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={() => navigateToView("admin")}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${currentView === "admin"
-                ? "bg-[#097391] text-white border-[#097391] shadow-sm"
-                : isDarkMode
-                  ? "bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800"
-                  : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 shadow-2xs"
-                }`}
-              title="Open Admin Prospect Split Page"
-            >
-              <ShieldCheck className={`w-3.5 h-3.5 ${currentView === "admin" ? "text-cyan-200" : "text-[#097391]"}`} />
-              <span>Admin</span>
-            </button>
-
-            <div className="flex items-center gap-2 text-slate-400 relative">
-              {/* 1. Alerts & Notifications Button */}
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowAlerts(!showAlerts);
-                    setShowSettings(false);
-                    setShowProfile(false);
-                  }}
-                  title="System & Signal Alerts"
-                  className={`p-1.5 rounded-lg border transition-all cursor-pointer relative ${showAlerts
-                    ? "bg-amber-500/20 text-amber-500 border-amber-500/40"
-                    : isDarkMode
-                      ? "hover:bg-slate-800 text-slate-300 border-transparent"
-                      : "hover:bg-slate-100 text-slate-600 border-transparent"
-                    }`}
-                >
-                  <AlertTriangle className="w-4 h-4 text-amber-500" />
-                  <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-black w-3.5 h-3.5 rounded-full flex items-center justify-center shadow-xs">
-                    {alertsList.length}
-                  </span>
-                </button>
-
-                {/* Alerts Popover Panel */}
-                {showAlerts && (
-                  <div className={`absolute right-0 mt-2 w-80 rounded-2xl shadow-2xl border p-4 z-50 animate-in fade-in zoom-in-95 duration-150 ${isDarkMode ? "bg-slate-900 border-slate-800 text-slate-100" : "bg-white border-slate-200 text-slate-900"
-                    }`}>
-                    <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
-                      <div className="flex items-center gap-1.5">
-                        <Bell className="w-4 h-4 text-amber-500" />
-                        <h4 className="font-bold text-xs uppercase tracking-wider">Alerts &amp; Signals</h4>
-                      </div>
-                      <span className="text-[10px] font-bold bg-amber-500/10 text-amber-600 px-2 py-0.5 rounded-full">
-                        {alertsList.length} Active
-                      </span>
-                    </div>
-
-                    <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-72 overflow-y-auto my-2">
-                      {alertsList.map((alt) => (
-                        <div key={alt.id} className="py-2.5 flex items-start gap-2.5 text-xs">
-                          <span className="w-2 h-2 rounded-full bg-amber-500 mt-1.5 shrink-0"></span>
-                          <div className="flex-1">
-                            <div className="flex items-center justify-between">
-                              <span className="font-bold text-slate-800 dark:text-slate-200">{alt.title}</span>
-                              <span className="text-[10px] text-slate-400">{alt.time}</span>
-                            </div>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">{alt.detail}</p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                      <button
-                        onClick={() => setAlertsList([])}
-                        className="text-[11px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                      >
-                        Clear All
-                      </button>
-                      <button
-                        onClick={() => {
-                          setShowAlerts(false);
-                          navigateToView("prospect_hub");
-                          setActiveTab("signals");
-                        }}
-                        className="text-[11px] font-bold text-[#0066FF] hover:underline cursor-pointer"
-                      >
-                        View Signal Radar →
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* 2. Settings Gear Button */}
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowSettings(true);
-                    setShowAlerts(false);
-                    setShowProfile(false);
-                  }}
-                  title="CRM & Prospect AI Settings"
-                  className={`p-1.5 rounded-lg border transition-all cursor-pointer ${showSettings
-                    ? "bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-white border-slate-300 dark:border-slate-700"
-                    : isDarkMode
-                      ? "hover:bg-slate-800 text-slate-300 border-transparent"
-                      : "hover:bg-slate-100 text-slate-600 border-transparent"
-                    }`}
-                >
-                  <Settings className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* 3. Dark / Light Mode Toggle Button (REAL WORKING SWITCH) */}
-              <button
-                type="button"
-                onClick={() => setIsDarkMode(!isDarkMode)}
-                title={isDarkMode ? "Switch to LeadIQ Light Mode" : "Switch to Dark Mode"}
-                className={`p-1.5 rounded-lg border transition-all cursor-pointer ${isDarkMode
-                  ? "bg-slate-800 text-amber-400 border-slate-700 hover:bg-slate-700"
-                  : "hover:bg-slate-100 text-slate-600 border-transparent"
-                  }`}
-              >
-                {isDarkMode ? (
-                  <Sun className="w-4 h-4 text-amber-400" />
-                ) : (
-                  <Moon className="w-4 h-4 text-slate-600" />
-                )}
-              </button>
-
-              {/* 4. User Profile Avatar [K] Dropdown */}
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowProfile(!showProfile);
-                    setShowAlerts(false);
-                    setShowSettings(false);
-                  }}
-                  title="User Profile & Workspace"
-                  className="w-8 h-8 rounded-full bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs flex items-center justify-center shadow-xs cursor-pointer ring-2 ring-transparent hover:ring-purple-300 transition-all"
-                >
-                  A
-                </button>
-
-                {/* Profile Dropdown Menu */}
-                {showProfile && (
-                  <div className={`absolute right-0 mt-2 w-72 rounded-2xl shadow-2xl border p-4 z-50 animate-in fade-in zoom-in-95 duration-150 ${isDarkMode ? "bg-slate-900 border-slate-800 text-slate-100" : "bg-white border-slate-200 text-slate-900"
-                    }`}>
-                    {/* User Header */}
-                    <div className="flex items-center gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-                      <div className="w-10 h-10 rounded-full bg-purple-600 text-white font-black text-sm flex items-center justify-center shadow-xs">
-                        A
-                      </div>
-                      <div>
-                        <h4 className="font-bold text-sm text-slate-900 dark:text-white">Admin</h4>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">admin@pibi.io</p>
-                      </div>
-                    </div>
-
-                    {/* Workspace details */}
-                    <div className="py-3 space-y-2 text-xs">
-                      <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
-                        <span>Workspace:</span>
-                        <span className="font-bold text-slate-900 dark:text-white">Smart CRM (Prod)</span>
-                      </div>
-                      <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
-                        <span>Plan Tier:</span>
-                        <span className="font-bold text-teal-700 bg-teal-50 dark:bg-teal-950/60 dark:text-teal-300 px-2 py-0.5 rounded text-[10px]">
-                          Enterprise Unlimited
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
-                        <span>API Server:</span>
-                        <span className="font-mono text-[10px] text-blue-600 dark:text-blue-400">localhost:3000 (Live)</span>
-                      </div>
-                    </div>
-
-                    {/* Actions */}
-                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1">
-                      <button
-                        onClick={() => {
-                          setShowProfile(false);
-                          setShowSettings(true);
-                        }}
-                        className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center gap-2 cursor-pointer"
-                      >
-                        <Settings className="w-3.5 h-3.5" />
-                        CRM API Configurations
-                      </button>
-
-                      <a
-                        href="/api/v1/openapi"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center gap-2 cursor-pointer"
-                      >
-                        <Code className="w-3.5 h-3.5 text-[#0066FF]" />
-                        OpenAPI Spec ↗
-                      </a>
-
-                      <button
-                        onClick={() => {
-                          setShowProfile(false);
-                          alert("Signed out from Prospect AI session.");
-                        }}
-                        className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium hover:bg-red-50 dark:hover:bg-red-950/40 text-red-600 dark:text-red-400 flex items-center gap-2 cursor-pointer"
-                      >
-                        <LogOut className="w-3.5 h-3.5" />
-                        Disconnect Session
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      {/* 1B. 4-Level Horizontal Pipeline Stepper (Spacious Executive Stepper) */}
-      <div
-        className={`border-b transition-colors duration-200 ${isDarkMode
-          ? "bg-[#0D1117]/95 border-slate-800"
-          : "bg-white/95 backdrop-blur-md border-slate-200/80 shadow-[0_2px_12px_rgba(15,23,42,0.03)]"
-          }`}
-      >
-        <div className="max-w-6xl mx-auto px-4 sm:px-8 py-5">
-          {(() => {
-            const activeLevelIdx =
-              currentView === "company_onboarding"
-                ? 0
-                : currentView === "prospect_hub"
-                  ? 1
-                  : currentView === "marketing_stage" || currentView === "sales_stage"
-                    ? 2
-                    : currentView === "deals"
-                      ? 3
-                      : 0;
-            const progressPct = (activeLevelIdx / 3) * 100;
-
-            const steps = [
-              {
-                id: "company_onboarding",
-                title: "Level 1: Company Profile",
-                subtitle: "ICP & PRODUCTS",
-                iconSrc: "/icons/level-1.png",
-                onClick: () => navigateToView("company_onboarding")
-              },
-              {
-                id: "prospect_hub",
-                title: "Level 2: Prospect AI Hub",
-                subtitle: "DISCOVER & ENRICH",
-                iconSrc: "/icons/level-2.png",
-                onClick: () => navigateToView("prospect_hub")
-              },
-              {
-                id: "separating_leads",
-                title: "Level 3: Separating Leads",
-                subtitle: "MARKETING & SALES",
-                iconSrc: "/icons/level-3.png",
-                onClick: () =>
-                  navigateToView(
-                    currentView === "sales_stage" ? "sales_stage" : "marketing_stage"
-                  )
-              },
-              {
-                id: "deals",
-                title: "Level 4: Deals",
-                subtitle: "WON & LOST DEALS",
-                iconSrc: "/icons/level-4.png",
-                onClick: () => navigateToView("deals")
-              }
-            ];
-
-            return (
-              <div className="relative">
-                {/* Connecting Track Strictly Between Step 1 Center (12.5%) & Step 4 Center (87.5%) */}
-                <div
-                  className={`hidden sm:block absolute left-[12.5%] right-[12.5%] top-[24px] h-[2px] rounded-full overflow-hidden ${isDarkMode ? "bg-slate-800" : "bg-slate-200/85"
-                    }`}
-                >
-                  <div
-                    className="h-full bg-gradient-to-r from-[#059669] to-[#097391] transition-all duration-300 rounded-full"
-                    style={{ width: `${progressPct}%` }}
-                  />
-                </div>
-
-                <div className="relative grid grid-cols-2 sm:grid-cols-4 gap-5 sm:gap-6">
-                  {steps.map((step, idx) => {
-                    const isActive = idx === activeLevelIdx && currentView !== "admin";
-                    const isCompleted = idx < activeLevelIdx && currentView !== "admin";
-
-                    return (
-                      <button
-                        key={step.id}
-                        type="button"
-                        onClick={step.onClick}
-                        className="group flex flex-col items-center text-center cursor-pointer focus:outline-none px-2"
-                      >
-                        <span
-                          className={`relative z-10 w-14 h-12 px-2 flex items-center justify-center transition-all duration-200 ${isDarkMode ? "bg-[#0D1117]" : "bg-white"
-                            }`}
-                        >
-                          <img
-                            src={step.iconSrc}
-                            alt={step.title}
-                            className={`w-10 h-10 object-contain transition-all duration-200 ${isActive
-                              ? "scale-110 opacity-100 drop-shadow-xs"
-                              : isCompleted
-                                ? "opacity-90 group-hover:scale-105"
-                                : "opacity-55 grayscale-[30%] group-hover:opacity-90 group-hover:grayscale-0 group-hover:scale-105"
-                              }`}
-                          />
-                        </span>
-
-                        <span
-                          className={`mt-2.5 text-xs sm:text-[13px] tracking-tight transition-colors ${isActive
-                            ? "font-extrabold text-[#059669] dark:text-emerald-400"
-                            : isCompleted
-                              ? "font-bold text-slate-700 dark:text-slate-200"
-                              : isDarkMode
-                                ? "font-semibold text-slate-400 group-hover:text-slate-200"
-                                : "font-semibold text-slate-500 group-hover:text-slate-800"
-                            }`}
-                        >
-                          {step.title}
-                        </span>
-
-                        <span
-                          className={`text-[10px] font-semibold uppercase tracking-[0.1em] mt-0.5 ${isActive
-                            ? "text-[#097391] dark:text-teal-400"
-                            : "text-slate-400"
-                            }`}
-                        >
-                          {step.subtitle}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* Level 3 Sub-Switcher: Marketing Stage & Sales Stage */}
-          {(currentView === "marketing_stage" || currentView === "sales_stage") && (
-            <div className="mt-4 pt-3.5 border-t border-slate-200/70 dark:border-slate-800 flex items-center justify-center">
+      <div className="sticky top-0 z-40">
+        {/* 1. Global PiBi Prospect AI Top Navigation Bar */}
+        <header className={`border-b relative z-50 px-6 py-4 shadow-2xs transition-colors duration-200 ${isDarkMode ? "bg-[#0D1117] border-slate-800" : "bg-white border-slate-200"
+          }`}>
+          <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
+            {/* Left: Brand Logo & Growth AI */}
+            <div className="flex items-center gap-3.5 shrink-0">
               <div
-                className={`inline-flex items-center p-1 rounded-xl border ${isDarkMode
-                  ? "bg-slate-900 border-slate-800"
-                  : "bg-slate-100/90 border-slate-200/90"
-                  }`}
+                onClick={() => navigateToView("landing")}
+                className="flex items-center gap-2.5 cursor-pointer select-none group"
+                title="Return to Landing Page"
               >
-                <button
-                  type="button"
-                  onClick={() => navigateToView("marketing_stage")}
-                  className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${currentView === "marketing_stage"
-                    ? "bg-white text-[#059669] shadow-xs border border-slate-200/70 dark:bg-slate-800 dark:text-emerald-400 dark:border-slate-700"
-                    : isDarkMode
-                      ? "text-slate-400 hover:text-white"
-                      : "text-slate-600 hover:text-slate-900"
-                    }`}
-                >
-                  <TrendingUp className="w-3.5 h-3.5" />
-                  <span>Marketing Stage</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => navigateToView("sales_stage")}
-                  className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${currentView === "sales_stage"
-                    ? "bg-white text-[#097391] shadow-xs border border-slate-200/70 dark:bg-slate-800 dark:text-teal-400 dark:border-slate-700"
-                    : isDarkMode
-                      ? "text-slate-400 hover:text-white"
-                      : "text-slate-600 hover:text-slate-900"
-                    }`}
-                >
-                  <Briefcase className="w-3.5 h-3.5" />
-                  <span>Sales Stage</span>
-                </button>
+                <PiBiLogo className="h-8 w-auto shrink-0 transition-transform group-hover:scale-105" />
+                <span className="text-xl font-bold tracking-tight bg-gradient-to-r from-[#2563eb] to-[#059669] bg-clip-text text-transparent">
+                  Prospect AI
+                </span>
               </div>
             </div>
-          )}
+
+            {/* Right Header Controls - Alerts, Settings, Dark Mode, Profile */}
+            <div className="flex items-center gap-3 shrink-0">
+
+              <div className="flex items-center gap-2 text-slate-400 relative">
+                {/* 1. Alerts & Notifications Button */}
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAlerts(!showAlerts);
+                      setShowSettings(false);
+                      setShowProfile(false);
+                    }}
+                    title="System & Signal Alerts"
+                    className={`p-1.5 rounded-lg border transition-all cursor-pointer relative ${showAlerts
+                      ? "bg-amber-500/20 text-amber-500 border-amber-500/40"
+                      : isDarkMode
+                        ? "hover:bg-slate-800 text-slate-300 border-transparent"
+                        : "hover:bg-slate-100 text-slate-600 border-transparent"
+                      }`}
+                  >
+                    <AlertTriangle className="w-4 h-4 text-amber-500" />
+                    <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-black w-3.5 h-3.5 rounded-full flex items-center justify-center shadow-xs">
+                      {alertsList.length}
+                    </span>
+                  </button>
+
+                  {/* Alerts Popover Panel */}
+                  {showAlerts && (
+                    <div className={`absolute right-0 mt-2 w-80 rounded-2xl shadow-2xl border p-4 z-50 animate-in fade-in zoom-in-95 duration-150 ${isDarkMode ? "bg-slate-900 border-slate-800 text-slate-100" : "bg-white border-slate-200 text-slate-900"
+                      }`}>
+                      <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
+                        <div className="flex items-center gap-1.5">
+                          <Bell className="w-4 h-4 text-amber-500" />
+                          <h4 className="font-bold text-xs uppercase tracking-wider">Alerts &amp; Signals</h4>
+                        </div>
+                        <span className="text-[10px] font-bold bg-amber-500/10 text-amber-600 px-2 py-0.5 rounded-full">
+                          {alertsList.length} Active
+                        </span>
+                      </div>
+
+                      <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-72 overflow-y-auto my-2">
+                        {alertsList.map((alt) => (
+                          <div key={alt.id} className="py-2.5 flex items-start gap-2.5 text-xs">
+                            <span className="w-2 h-2 rounded-full bg-amber-500 mt-1.5 shrink-0"></span>
+                            <div className="flex-1">
+                              <div className="flex items-center justify-between">
+                                <span className="font-bold text-slate-800 dark:text-slate-200">{alt.title}</span>
+                                <span className="text-[10px] text-slate-400">{alt.time}</span>
+                              </div>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">{alt.detail}</p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                        <button
+                          onClick={() => setAlertsList([])}
+                          className="text-[11px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                        >
+                          Clear All
+                        </button>
+                        <button
+                          onClick={() => {
+                            setShowAlerts(false);
+                            navigateToView("prospect_hub");
+                            setActiveTab("signals");
+                          }}
+                          className="text-[11px] font-bold text-[#0066FF] hover:underline cursor-pointer"
+                        >
+                          View Signal Radar →
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* 2. Settings Gear Button */}
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowSettings(true);
+                      setShowAlerts(false);
+                      setShowProfile(false);
+                    }}
+                    title="CRM & Prospect AI Settings"
+                    className={`p-1.5 rounded-lg border transition-all cursor-pointer ${showSettings
+                      ? "bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-white border-slate-300 dark:border-slate-700"
+                      : isDarkMode
+                        ? "hover:bg-slate-800 text-slate-300 border-transparent"
+                        : "hover:bg-slate-100 text-slate-600 border-transparent"
+                      }`}
+                  >
+                    <Settings className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* 3. Dark / Light Mode Toggle Button (REAL WORKING SWITCH) */}
+                <button
+                  type="button"
+                  onClick={() => setIsDarkMode(!isDarkMode)}
+                  title={isDarkMode ? "Switch to LeadIQ Light Mode" : "Switch to Dark Mode"}
+                  className={`p-1.5 rounded-lg border transition-all cursor-pointer ${isDarkMode
+                    ? "bg-slate-800 text-amber-400 border-slate-700 hover:bg-slate-700"
+                    : "hover:bg-slate-100 text-slate-600 border-transparent"
+                    }`}
+                >
+                  {isDarkMode ? (
+                    <Sun className="w-4 h-4 text-amber-400" />
+                  ) : (
+                    <Moon className="w-4 h-4 text-slate-600" />
+                  )}
+                </button>
+
+                {/* 4. User Profile Avatar [K] Dropdown */}
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowProfile(!showProfile);
+                      setShowAlerts(false);
+                      setShowSettings(false);
+                    }}
+                    title="User Profile & Workspace"
+                    className="w-8 h-8 rounded-full bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs flex items-center justify-center shadow-xs cursor-pointer ring-2 ring-transparent hover:ring-purple-300 transition-all"
+                  >
+                    A
+                  </button>
+
+                  {/* Profile Dropdown Menu */}
+                  {showProfile && (
+                    <div className={`absolute right-0 mt-2 w-72 rounded-2xl shadow-2xl border p-4 z-50 animate-in fade-in zoom-in-95 duration-150 ${isDarkMode ? "bg-slate-900 border-slate-800 text-slate-100" : "bg-white border-slate-200 text-slate-900"
+                      }`}>
+                      {/* User Header */}
+                      <div className="flex items-center gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                        <div className="w-10 h-10 rounded-full bg-purple-600 text-white font-black text-sm flex items-center justify-center shadow-xs">
+                          A
+                        </div>
+                        <div>
+                          <h4 className="font-bold text-sm text-slate-900 dark:text-white">Admin</h4>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">admin@pibi.io</p>
+                        </div>
+                      </div>
+
+                      {/* Workspace details */}
+                      <div className="py-3 space-y-2 text-xs">
+                        <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
+                          <span>Workspace:</span>
+                          <span className="font-bold text-slate-900 dark:text-white">Smart CRM (Prod)</span>
+                        </div>
+                        <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
+                          <span>Plan Tier:</span>
+                          <span className="font-bold text-teal-700 bg-teal-50 dark:bg-teal-950/60 dark:text-teal-300 px-2 py-0.5 rounded text-[10px]">
+                            Enterprise Unlimited
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
+                          <span>API Server:</span>
+                          <span className="font-mono text-[10px] text-blue-600 dark:text-blue-400">localhost:3000 (Live)</span>
+                        </div>
+                      </div>
+
+                      {/* Actions */}
+                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1">
+                        <button
+                          onClick={() => {
+                            setShowProfile(false);
+                            setShowSettings(true);
+                          }}
+                          className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center gap-2 cursor-pointer"
+                        >
+                          <Settings className="w-3.5 h-3.5" />
+                          CRM API Configurations
+                        </button>
+
+                        <a
+                          href="/api/v1/openapi"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center gap-2 cursor-pointer"
+                        >
+                          <Code className="w-3.5 h-3.5 text-[#0066FF]" />
+                          OpenAPI Spec ↗
+                        </a>
+
+                        <button
+                          onClick={() => {
+                            setShowProfile(false);
+                            alert("Signed out from Prospect AI session.");
+                          }}
+                          className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium hover:bg-red-50 dark:hover:bg-red-950/40 text-red-600 dark:text-red-400 flex items-center gap-2 cursor-pointer"
+                        >
+                          <LogOut className="w-3.5 h-3.5" />
+                          Disconnect Session
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        {/* 1B. 4-Level Horizontal Pipeline Stepper (Spacious Executive Stepper) */}
+        <div
+          className={`border-b transition-colors duration-200 ${isDarkMode
+            ? "bg-[#0D1117]/95 border-slate-800"
+            : "bg-white/95 backdrop-blur-md border-slate-200/80 shadow-[0_2px_12px_rgba(15,23,42,0.03)]"
+            }`}
+        >
+          <div className="max-w-6xl mx-auto px-4 sm:px-8 py-5">
+            {(() => {
+              const activeLevelIdx =
+                currentView === "company_onboarding"
+                  ? 0
+                  : currentView === "prospect_hub"
+                    ? 1
+                    : currentView === "marketing_stage" || currentView === "sales_stage"
+                      ? 2
+                      : currentView === "deals"
+                        ? 3
+                        : 0;
+              const progressPct = (activeLevelIdx / 3) * 100;
+
+              const steps = [
+                {
+                  id: "company_onboarding",
+                  level: "Level 1",
+                  title: "Company Profile",
+                  iconSrc: "/icons/level-1.png",
+                  onClick: () => navigateToView("company_onboarding")
+                },
+                {
+                  id: "prospect_hub",
+                  level: "Level 2",
+                  title: "Prospect AI Hub",
+                  iconSrc: "/icons/level-2.png",
+                  onClick: () => navigateToView("prospect_hub")
+                },
+                {
+                  id: "separating_leads",
+                  level: "Level 3",
+                  title: "Separating Leads",
+                  iconSrc: "/icons/level-3.png",
+                  onClick: () =>
+                    navigateToView(
+                      currentView === "sales_stage" ? "sales_stage" : "marketing_stage"
+                    )
+                },
+                {
+                  id: "deals",
+                  level: "Level 4",
+                  title: "Deals",
+                  iconSrc: "/icons/level-4.png",
+                  onClick: () => navigateToView("deals")
+                }
+              ];
+
+              return (
+                <div className="relative">
+                  {/* Connecting Track Strictly Between Step 1 Center (12.5%) & Step 4 Center (87.5%) */}
+                  <div
+                    className={`hidden sm:block absolute left-[12.5%] right-[12.5%] top-[24px] h-[2px] rounded-full overflow-hidden ${isDarkMode ? "bg-slate-800" : "bg-slate-200/85"
+                      }`}
+                  >
+                    <div
+                      className="h-full bg-gradient-to-r from-[#059669] to-[#097391] transition-all duration-300 rounded-full"
+                      style={{ width: `${progressPct}%` }}
+                    />
+                  </div>
+
+                  <div className="relative grid grid-cols-2 sm:grid-cols-4 gap-5 sm:gap-6">
+                    {steps.map((step, idx) => {
+                      const isActive = idx === activeLevelIdx;
+                      const isCompleted = idx < activeLevelIdx;
+
+                      return (
+                        <button
+                          key={step.id}
+                          type="button"
+                          onClick={step.onClick}
+                          className="group flex flex-col items-center text-center cursor-pointer focus:outline-none px-2"
+                        >
+                          <span
+                            className={`relative z-10 w-20 h-16 px-2 flex items-center justify-center transition-all duration-200 ${isDarkMode ? "bg-[#0D1117]" : "bg-white"
+                              }`}
+                          >
+                            {step.id === "company_onboarding" ? (
+                              <svg
+                                viewBox="0 0 64 64"
+                                className={`w-16 h-16 transition-opacity duration-200 ${isActive
+                                  ? "opacity-100 drop-shadow-xs"
+                                  : isCompleted
+                                    ? "opacity-90"
+                                    : "opacity-65 grayscale-[30%] group-hover:opacity-95 group-hover:grayscale-0"
+                                  }`}
+                                aria-label={step.title}
+                              >
+                                <path
+                                  fill="#00786F"
+                                  fillRule="evenodd"
+                                  clipRule="evenodd"
+                                  d="M23 9C21.3431 9 20 10.3431 20 12V51H44V12C44 10.3431 42.6569 9 41 9H23ZM26 14H30V18H26V14ZM34 14H38V18H34V14ZM26 21H30V25H26V21ZM34 21H38V25H34V21ZM26 28H30V32H26V28ZM34 28H38V32H34V28ZM26 35H30V39H26V35ZM34 35H38V39H34V35ZM26 42H30V46H26V42ZM34 42H38V46H34V42ZM12 21C10.3431 21 9 22.3431 9 24V51H18V21H12ZM12 28H15V32H12V28ZM12 35H15V39H12V35ZM12 42H15V46H12V42ZM46 21H52C53.6569 21 55 22.3431 55 24V51H46V21ZM49 28H52V32H49V28ZM49 35H52V39H49V35ZM49 42H52V46H49V42ZM7 53H57V57H7V53Z"
+                                />
+                              </svg>
+                            ) : (
+                              <span
+                                role="img"
+                                aria-label={step.title}
+                                className={`${step.id === "separating_leads" ? "w-12 h-12" : "w-10 h-10"} block bg-[#00786F] transition-all duration-200 ${isActive
+                                  ? "scale-110 opacity-100 drop-shadow-xs"
+                                  : isCompleted
+                                    ? "opacity-90 group-hover:scale-105"
+                                    : "opacity-55 grayscale-[30%] group-hover:opacity-90 group-hover:grayscale-0 group-hover:scale-105"
+                                  }`}
+                                style={{
+                                  WebkitMaskImage: `url(${step.iconSrc})`,
+                                  maskImage: `url(${step.iconSrc})`,
+                                  WebkitMaskSize: "contain",
+                                  maskSize: "contain",
+                                  WebkitMaskRepeat: "no-repeat",
+                                  maskRepeat: "no-repeat",
+                                  WebkitMaskPosition: "center",
+                                  maskPosition: "center"
+                                }}
+                              />
+                            )}
+                          </span>
+
+                          <span
+                            className={`mt-2 text-[11px] font-bold uppercase tracking-wider transition-colors ${isActive
+                              ? "text-[#097391] dark:text-teal-400"
+                              : isCompleted
+                                ? "text-slate-500 dark:text-slate-400"
+                                : "text-slate-400"
+                              }`}
+                          >
+                            {step.level}
+                          </span>
+
+                          <span
+                            className={`mt-0.5 text-xs sm:text-[13px] tracking-tight transition-colors ${isActive
+                              ? "font-extrabold text-[#059669] dark:text-emerald-400"
+                              : isCompleted
+                                ? "font-bold text-slate-700 dark:text-slate-200"
+                                : isDarkMode
+                                  ? "font-semibold text-slate-400 group-hover:text-slate-200"
+                                  : "font-semibold text-slate-500 group-hover:text-slate-800"
+                              }`}
+                          >
+                            {step.title}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Level 3 Sub-Switcher: Marketing Stage & Sales Stage */}
+            {(currentView === "marketing_stage" || currentView === "sales_stage") && (
+              <div className="mt-4 pt-3.5 border-t border-slate-200/70 dark:border-slate-800 flex items-center justify-center">
+                <div
+                  className={`inline-flex items-center p-1 rounded-xl border ${isDarkMode
+                    ? "bg-slate-900 border-slate-800"
+                    : "bg-slate-100/90 border-slate-200/90"
+                    }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => navigateToView("marketing_stage")}
+                    className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${currentView === "marketing_stage"
+                      ? "bg-white text-[#059669] shadow-xs border border-slate-200/70 dark:bg-slate-800 dark:text-emerald-400 dark:border-slate-700"
+                      : isDarkMode
+                        ? "text-slate-400 hover:text-white"
+                        : "text-slate-600 hover:text-slate-900"
+                      }`}
+                  >
+                    <TrendingUp className="w-3.5 h-3.5" />
+                    <span>Marketing Stage</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => navigateToView("sales_stage")}
+                    className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${currentView === "sales_stage"
+                      ? "bg-white text-[#097391] shadow-xs border border-slate-200/70 dark:bg-slate-800 dark:text-teal-400 dark:border-slate-700"
+                      : isDarkMode
+                        ? "text-slate-400 hover:text-white"
+                        : "text-slate-600 hover:text-slate-900"
+                      }`}
+                  >
+                    <Briefcase className="w-3.5 h-3.5" />
+                    <span>Sales Stage</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -1605,9 +1625,25 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  if (typeof window !== "undefined") {
-                    localStorage.setItem("prospect_crm_settings", JSON.stringify(settingsForm));
+                onClick={async () => {
+                  try {
+                    await fetch("/api/v1/crm/settings", {
+                      method: "PUT",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        webhookUrl: settingsForm.webhookUrl,
+                        apiKey: settingsForm.apiKey,
+                        odooConfig: {
+                          url: settingsForm.odoo?.odooUrl || "",
+                          db: settingsForm.odoo?.db || "",
+                          username: settingsForm.odoo?.login || "",
+                          apiKey: settingsForm.odoo?.apiKey || "",
+                          enabled: Boolean(settingsForm.odoo?.enabled)
+                        }
+                      })
+                    });
+                  } catch (err) {
+                    console.error("Failed to save CRM settings to DB:", err);
                   }
                   setSettingsSavedToast(true);
                   setTimeout(() => {
@@ -1785,13 +1821,12 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
       {currentView === "company_onboarding" && (
         <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-10 py-6 flex flex-col gap-6 animate-in fade-in duration-200">
           {/* Step 1 Title Header */}
-          <div className={`border rounded-2xl p-6 shadow-xs transition-colors flex flex-col md:flex-row md:items-center justify-between gap-4 ${isDarkMode ? "bg-slate-900 border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
-            }`}>
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 px-1">
             <div>
-              <h2 className="text-2xl lg:text-3xl font-black tracking-tight">
+              <h2 className={`text-xl sm:text-2xl font-bold tracking-tight ${isDarkMode ? "text-white" : "text-slate-900"}`}>
                 Setup Company Profile to Generate Tailored Prospects
               </h2>
-              <p className="text-xs sm:text-sm text-slate-500 mt-1">
+              <p className={`text-xs sm:text-sm mt-1 ${isDarkMode ? "text-slate-400" : "text-slate-500"}`}>
                 Configure company details, product offerings, and target ICP criteria to drive high-precision prospect discovery.
               </p>
             </div>
@@ -2298,7 +2333,7 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
                   type="submit"
                   className="bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm px-6 py-3 rounded-xl transition-all shadow-md shadow-teal-600/10 flex items-center gap-2 cursor-pointer active:scale-98 shrink-0"
                 >
-                  <span>Next</span>
+                  <span>Activate Prospecting</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
@@ -2531,19 +2566,6 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
                     {signals.length}
                   </span>
                 </button>
-
-                <button
-                  onClick={() => setActiveTab("crm")}
-                  className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer ${activeTab === "crm"
-                    ? "bg-white dark:bg-slate-900 text-teal-700 dark:text-teal-400 shadow-xs border border-slate-200/60 dark:border-slate-700"
-                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                    }`}
-                >
-                  <span>CRM Database Sync</span>
-                  <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded-md bg-teal-100 text-teal-800 border border-teal-200">
-                    {crmRecords.length}
-                  </span>
-                </button>
               </div>
             </div>
 
@@ -2610,9 +2632,8 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
                           <th className="px-2 py-3 w-10 text-center text-xs font-bold text-slate-400">#</th>
                           <th className="px-3 py-3 text-xs font-bold text-slate-500 dark:text-slate-400">Prospect &amp; ICP Fit</th>
                           <th className="px-3 py-3 text-xs font-bold text-slate-500 dark:text-slate-400">Company &amp; Industry</th>
-                          <th className="px-2 py-3 w-16 text-center text-xs font-bold text-slate-500 dark:text-slate-400">Signals</th>
                           <th className="px-3 py-3 text-xs font-bold text-slate-500 dark:text-slate-400">Contact</th>
-                          <th className="px-2 py-3 w-[230px] text-center text-xs font-bold text-slate-500 dark:text-slate-400">Actions</th>
+                          <th className="px-2 py-3 w-[170px] text-center text-xs font-bold text-slate-500 dark:text-slate-400">Actions</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
@@ -2741,53 +2762,6 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
                                 </div>
                               </td>
 
-                              {/* Buying Signals - Icon Only with Hover Card (Moved to Left of Contact) */}
-                              <td className="px-2 py-3 align-middle text-center w-16">
-                                {prospect.signals && prospect.signals.length > 0 ? (
-                                  <div className="relative group inline-flex items-center justify-center">
-                                    <div
-                                      className="relative w-7 h-7 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-600 dark:text-amber-400 flex items-center justify-center transition-all shadow-2xs cursor-pointer group-hover:scale-105 active:scale-95"
-                                      title={prospect.signals[0].title}
-                                    >
-                                      <TrendingUp className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                                      {prospect.signals.length > 1 && (
-                                        <span className="absolute -top-1.5 -right-1.5 w-3.5 h-3.5 rounded-full bg-amber-500 text-white text-[8px] font-black flex items-center justify-center shadow-xs">
-                                          {prospect.signals.length}
-                                        </span>
-                                      )}
-                                    </div>
-
-                                    {/* Hover Popover with Full Signals Breakdown */}
-                                    <div
-                                      className={`hidden group-hover:flex absolute left-1/2 -translate-x-1/2 ${tooltipPlacement} z-[60] w-72 p-3 bg-slate-900 text-white text-xs rounded-xl shadow-2xl flex-col gap-2 pointer-events-none animate-in fade-in zoom-in-95 duration-150 border border-slate-700 text-left`}
-                                    >
-                                      <div className="font-bold text-[11px] text-amber-300 flex items-center justify-between border-b border-slate-800 pb-1.5">
-                                        <div className="flex items-center gap-1.5">
-                                          <TrendingUp className="w-3.5 h-3.5 text-amber-400" />
-                                          <span>Active Buying Signals ({prospect.signals.length})</span>
-                                        </div>
-                                        <span className="text-[10px] text-amber-300 bg-amber-950/80 px-1.5 py-0.2 rounded border border-amber-800">Verified</span>
-                                      </div>
-                                      <div className="flex flex-col gap-2">
-                                        {prospect.signals.map((sig) => (
-                                          <div key={sig.id} className="flex flex-col gap-0.5">
-                                            <div className="font-bold text-xs text-amber-200 flex items-center gap-1.5">
-                                              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0"></span>
-                                              <span>{sig.title}</span>
-                                            </div>
-                                            <p className="text-[11px] text-slate-300 leading-normal pl-3">
-                                              {sig.description}
-                                            </p>
-                                          </div>
-                                        ))}
-                                      </div>
-                                    </div>
-                                  </div>
-                                ) : (
-                                  <span className="text-slate-300 dark:text-slate-600 font-mono text-xs block text-center">—</span>
-                                )}
-                              </td>
-
                               {/* Contact Info (Waterfall Locked/Unlocked) */}
                               <td className="px-3 py-3 align-middle">
                                 <div className="flex flex-col gap-1">
@@ -2822,7 +2796,7 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
                               </td>
 
                               {/* Actions - Strictly 1 Row, Balanced Center Alignment */}
-                              <td className="px-2 py-3 align-middle text-center whitespace-nowrap w-[230px]">
+                              <td className="px-2 py-3 align-middle text-center whitespace-nowrap w-[170px]">
                                 <div className="flex items-center justify-center gap-1.5 flex-nowrap whitespace-nowrap">
                                   {!isUnlocked ? (
                                     <button
@@ -2843,15 +2817,6 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
                                       <Check className="w-2.5 h-2.5 stroke-[3]" /> <span className="whitespace-nowrap">Enriched</span>
                                     </span>
                                   )}
-
-                                  {/* AI Scribe Button (Pitches their company product! - without Sparkles icon) */}
-                                  <button
-                                    onClick={() => handleOpenScribe(prospect)}
-                                    className="inline-flex items-center gap-1 text-[11px] font-bold bg-white dark:bg-slate-800 hover:bg-teal-50/60 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 hover:text-[#097391] dark:hover:text-teal-300 border border-slate-200 dark:border-slate-700 hover:border-teal-300 px-2 py-1.5 rounded-lg transition-all shadow-2xs cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
-                                    title={`Generate Personalized Pitch for ${companyProfile.name}`}
-                                  >
-                                    <span className="whitespace-nowrap">Scribe AI</span>
-                                  </button>
 
                                   {/* Push to CRM Button */}
                                   <button
@@ -2951,84 +2916,6 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
               </div>
             )}
 
-            {/* TAB 3: CRM RECORDS & SYNC STATUS */}
-            {activeTab === "crm" && (
-              <div className="flex flex-col gap-4">
-                <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 flex items-center justify-between shadow-xs">
-                  <div>
-                    <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                      <Database className="w-5 h-5 text-teal-600" />
-                      {companyProfile.name} Synced CRM Records
-                    </h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                      Directly synced leads, contacts, and account records with real-time deduplication.
-                    </p>
-                  </div>
-                  <button
-                    onClick={fetchCrmRecords}
-                    className="flex items-center gap-1.5 text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-xl transition-all cursor-pointer shadow-xs active:scale-98"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" /> <span>Refresh CRM Records</span>
-                  </button>
-                </div>
-
-                <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-sm text-slate-700 dark:text-slate-300">
-                      <thead className="bg-slate-50/90 dark:bg-slate-800/60 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
-                        <tr>
-                          <th className="px-6 py-4">CRM Record ID</th>
-                          <th className="px-6 py-4">Full Name &amp; Title</th>
-                          <th className="px-6 py-4">Company</th>
-                          <th className="px-6 py-4">Email / Phone</th>
-                          <th className="px-6 py-4">Lead Source &amp; Owner</th>
-                          <th className="px-6 py-4">Entity</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                        {crmRecords.length === 0 ? (
-                          <tr>
-                            <td colSpan={6} className="px-6 py-12 text-center text-slate-400">
-                              No records synced to CRM yet. Click &quot;Push CRM&quot; on any prospect to sync!
-                            </td>
-                          </tr>
-                        ) : (
-                          crmRecords.map((rec) => (
-                            <tr key={rec.crmRecordId} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
-                              <td className="px-6 py-4 font-mono text-xs text-teal-600 dark:text-teal-400 font-bold">
-                                {rec.crmRecordId}
-                              </td>
-                              <td className="px-6 py-4">
-                                <span className="font-bold text-slate-900 dark:text-white block">{rec.fullName}</span>
-                                <span className="text-xs text-slate-500 dark:text-slate-400">{rec.title || "Target Lead"}</span>
-                              </td>
-                              <td className="px-6 py-4 font-semibold text-slate-800 dark:text-slate-200">
-                                {rec.company}
-                              </td>
-                              <td className="px-6 py-4 font-mono text-xs text-slate-700 dark:text-slate-300">
-                                <div className="font-medium">{rec.email || "No email"}</div>
-                                <div className="text-slate-400">{rec.phone || ""}</div>
-                              </td>
-                              <td className="px-6 py-4 text-xs text-slate-600 dark:text-slate-400 max-w-xs">
-                                <span className="text-teal-700 dark:text-teal-400 font-bold">{rec.leadSource || "Prospecting API"}</span>
-                                <span className="block text-slate-400 text-[11px] truncate">Owner: {rec.assignedOwner || "Sales Team"}</span>
-                              </td>
-                              <td className="px-6 py-4">
-                                <span className="text-xs bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 px-2 py-0.5 rounded font-bold border border-teal-200 dark:border-teal-800">
-                                  {rec.entityType || "Lead"}
-                                </span>
-                              </td>
-                            </tr>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </div>
-            )}
-
-
           </main>
         </div>
       )}
@@ -3060,15 +2947,6 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
 
       {/* VIEW 5: DEALS (Won & Closed Deals) */}
       {currentView === "deals" && <DealsBoard isDarkMode={isDarkMode} />}
-
-      {/* VIEW 6: ADMIN (Split Prospects to Marketing & Sales) */}
-      {currentView === "admin" && (
-        <AdminBoard
-          isDarkMode={isDarkMode}
-          onOpenMarketing={() => navigateToView("marketing_stage")}
-          onOpenSales={() => navigateToView("sales_stage")}
-        />
-      )}
 
       {/* MODAL 1: AI SCRIBE (LeadIQ Scribe Outreach Generator) */}
       {scribeProspect && (

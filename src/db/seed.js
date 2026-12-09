@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { sql } from "drizzle-orm";
 import { getDb } from "./index.js";
 import {
@@ -6,7 +7,11 @@ import {
   prospects,
   buyingSignals,
   crmRecords,
-  marketingStageLeads
+  marketingStageLeads,
+  adminUsers,
+  adminSettings,
+  adminEmailDrafts,
+  crmIntegrationSettings
 } from "./schema.js";
 import { INITIAL_PROSPECTS } from "../lib/data/prospectsData.js";
 
@@ -91,6 +96,55 @@ const globalForSeed = globalThis;
 
 async function runSeed() {
   const db = getDb();
+
+  // Ensure new admin & CRM integration tables exist
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS admin_users (
+      id text PRIMARY KEY,
+      email text NOT NULL UNIQUE,
+      password_hash text NOT NULL,
+      name text NOT NULL DEFAULT 'Admin Kumar',
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )
+  `);
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS admin_sessions (
+      token text PRIMARY KEY,
+      admin_user_id text NOT NULL REFERENCES admin_users(id) ON DELETE CASCADE,
+      expires_at timestamptz NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )
+  `);
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS admin_settings (
+      id serial PRIMARY KEY,
+      admin_name text NOT NULL DEFAULT 'Admin Kumar',
+      email text NOT NULL DEFAULT 'admin@company.com',
+      default_stage text NOT NULL DEFAULT 'marketing',
+      notify_on_new_lead boolean NOT NULL DEFAULT true,
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )
+  `);
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS admin_email_drafts (
+      id text PRIMARY KEY,
+      stage text NOT NULL DEFAULT 'marketing',
+      subject text NOT NULL,
+      body text NOT NULL DEFAULT '',
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )
+  `);
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS crm_integration_settings (
+      id serial PRIMARY KEY,
+      webhook_url text NOT NULL DEFAULT '',
+      api_key text NOT NULL DEFAULT 'pk_live_pibi_98a2f4b1d7c0',
+      odoo_config jsonb NOT NULL DEFAULT '{"url":"","db":"","username":"","apiKey":"","enabled":false}'::jsonb,
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )
+  `);
 
   // 1. Company Profile & Default Products
   const existingProfiles = await db
@@ -261,6 +315,85 @@ async function runSeed() {
         .values(initialStageRows)
         .onConflictDoNothing();
     }
+  }
+
+  // 5. Default Admin User (for /admin-panel DB authentication)
+  const [{ count: adminUserCount }] = await db
+    .select({ count: sql`count(*)::int` })
+    .from(adminUsers);
+
+  if (Number(adminUserCount) === 0) {
+    const defaultPasswordHash = crypto
+      .createHash("sha256")
+      .update("admin123")
+      .digest("hex");
+    await db
+      .insert(adminUsers)
+      .values({
+        id: "admin_1",
+        email: "admin@company.com",
+        passwordHash: defaultPasswordHash,
+        name: "Admin Kumar"
+      })
+      .onConflictDoNothing();
+  }
+
+  // 6. Default Admin Settings
+  const [{ count: adminSettingsCount }] = await db
+    .select({ count: sql`count(*)::int` })
+    .from(adminSettings);
+
+  if (Number(adminSettingsCount) === 0) {
+    await db.insert(adminSettings).values({
+      adminName: "Admin Kumar",
+      email: "admin@company.com",
+      defaultStage: "marketing",
+      notifyOnNewLead: true
+    });
+  }
+
+  // 7. Default Admin Email Drafts
+  const [{ count: draftCount }] = await db
+    .select({ count: sql`count(*)::int` })
+    .from(adminEmailDrafts);
+
+  if (Number(draftCount) === 0) {
+    await db
+      .insert(adminEmailDrafts)
+      .values([
+        {
+          id: "dft_1",
+          stage: "marketing",
+          subject: "Welcome to our community",
+          body: "Hi {name},\n\nThanks for your interest. Here is a quick intro to what we do."
+        },
+        {
+          id: "dft_2",
+          stage: "sales",
+          subject: "Quick demo & next steps",
+          body: "Hi {name},\n\nWould you be available for a 15-minute walkthrough this week?"
+        }
+      ])
+      .onConflictDoNothing();
+  }
+
+  // 8. Default CRM Integration Settings
+  const [{ count: crmSettingsCount }] = await db
+    .select({ count: sql`count(*)::int` })
+    .from(crmIntegrationSettings);
+
+  if (Number(crmSettingsCount) === 0) {
+    await db.insert(crmIntegrationSettings).values({
+      webhookUrl: "",
+      apiKey: "pk_live_pibi_98a2f4b1d7c0",
+      odooConfig: {
+        url: "",
+        db: "",
+        username: "",
+        apiKey: "",
+        enabled: false
+      }
+    });
   }
 }
 

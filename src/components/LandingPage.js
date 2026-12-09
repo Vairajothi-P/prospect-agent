@@ -321,7 +321,7 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
               >
                 <div className="w-10 h-10 rounded-xl overflow-hidden shadow-xs border border-slate-100 flex items-center justify-center bg-white shrink-0">
                   <img
-                    src="/pibi-logo.png"
+                    src="/pibi-logo.webp"
                     alt="Logo"
                     className="w-full h-full object-contain p-1 transition-transform group-hover:scale-105"
                   />

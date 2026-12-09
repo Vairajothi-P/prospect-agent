@@ -4,68 +4,6 @@ import { crmRecords, marketingStageHistory, marketingStageLeads, prospects } fro
 import { ensureDatabaseSeeded } from "../../db/seed.js";
 import { ProspectService } from "./prospectService.js";
 import { OdooCrmService } from "./odooCrmService.js";
-import fs from "fs";
-import path from "path";
-
-// Helper to guarantee direct local persistence into crm-prospect
-function syncDirectlyToCrmProject(leadRecord) {
-  try {
-    const crmPaths = [
-      path.resolve(process.cwd(), "..", "crm-prospect", "data", "local-leads.json"),
-      "D:\\PiBi\\crm-prospect\\data\\local-leads.json"
-    ];
-
-    for (const targetPath of crmPaths) {
-      if (fs.existsSync(path.dirname(targetPath))) {
-        let list = [];
-        try {
-          if (fs.existsSync(/*turbopackIgnore: true*/ targetPath)) {
-            list = JSON.parse(fs.readFileSync(/*turbopackIgnore: true*/ targetPath, "utf-8") || "[]");
-          }
-        } catch (_) {
-          list = [];
-        }
-        if (!Array.isArray(list)) list = [];
-
-        // Check if lead already exists by email
-        const idx = list.findIndex(
-          (l) => l.email && leadRecord.email && l.email.toLowerCase() === leadRecord.email.toLowerCase()
-        );
-
-        const newEntry = {
-          id: `lead_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          name: leadRecord.name || leadRecord.leadName || leadRecord.fullName || "New Prospect",
-          email: leadRecord.email || "",
-          number: leadRecord.number || leadRecord.phone || "",
-          age: "",
-          linkedIn: leadRecord.linkedIn || leadRecord.linkedinUrl || "",
-          industry: leadRecord.industry || "",
-          company: leadRecord.company || leadRecord.companyName || "",
-          income: "",
-          website: "",
-          status: "New",
-          source: "PiBi Prospect AI",
-          address: "",
-          description: leadRecord.description || leadRecord.notes || "",
-          user_email: "admin@pibi.io",
-          created_at: new Date().toISOString()
-        };
-
-        if (idx !== -1) {
-          list[idx] = { ...list[idx], ...newEntry, updated_at: new Date().toISOString() };
-        } else {
-          list.unshift(newEntry);
-        }
-
-        fs.writeFileSync(targetPath, JSON.stringify(list, null, 2), "utf-8");
-        return true;
-      }
-    }
-  } catch (err) {
-    console.warn("Direct file sync to crm-prospect:", err.message);
-  }
-  return false;
-}
 
 function rowToCrmRecord(row) {
   if (!row) return null;
@@ -376,21 +314,7 @@ export class CrmBridgeService {
       };
     }
 
-    // Ensure lead also exists in Marketing Stage & Sales Stage New Leads columns in DB
-    const stageLeadParams = {
-      prospectId,
-      prospect,
-      fullName,
-      companyName,
-      industry,
-      email,
-      phone,
-      designation,
-      leadScore,
-      notesText
-    };
-    await ensureMarketingStageLead(db, stageLeadParams, "new_leads");
-    await ensureMarketingStageLead(db, stageLeadParams, "sales_new_leads");
+    // Keep pushed leads unassigned in Admin Lead Management until Admin assigns Marketing or Sales stage
 
     // Guarantee persistence directly into crm-prospect
     const crmLeadPayload = {
@@ -421,10 +345,7 @@ export class CrmBridgeService {
       payload: syncResult
     };
 
-    // 1. Direct local file sync to crm-prospect Leads database
-    syncDirectlyToCrmProject(crmLeadPayload);
-
-    // 2. Webhook Trigger for External CRM Integration (e.g. crm-prospect)
+    // Webhook Trigger for External CRM Integration (e.g. crm-prospect)
     const targetWebhook = webhookUrl || "http://localhost:3000/api/addLeads";
     try {
       const webhookRes = await this.dispatchWebhook(targetWebhook, crmLeadPayload);
