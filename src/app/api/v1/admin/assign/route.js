@@ -22,7 +22,8 @@ const STAGE_LABEL_MAP = {
   sales_follow_ups: "Follow-ups",
   sales_warm_up: "Warm-up",
   sales_conversion: "Conversion",
-  deals_won: "Won"
+  deals_won: "Won",
+  sales_lost: "Lost"
 };
 
 function buildAssignmentPayload(prospectRows, stageLeadRows) {
@@ -46,13 +47,13 @@ function buildAssignmentPayload(prospectRows, stageLeadRows) {
         stage: row.stage,
         levelStatus: STAGE_LABEL_MAP[row.stage] || "New Leads"
       };
-    } else if (row.stage === "deals_won" && !entry.deal) {
+    } else if ((row.stage === "deals_won" || row.stage === "sales_lost") && !entry.deal) {
       const convertedFrom = String(row.id || "").startsWith("sales_") ? "sales" : "marketing";
       entry.deal = {
         id: row.id,
         stage: row.stage,
         convertedFrom,
-        levelStatus: "Won"
+        levelStatus: row.stage === "sales_lost" ? "Lost" : "Won"
       };
     }
   }
@@ -218,7 +219,7 @@ export async function POST(request) {
         const rowsToRemove = existingLeads.filter(
           (row) =>
             row.prospectId === p.id &&
-            (oppositeBoardSet.has(row.stage) || row.stage === "deals_won")
+            (oppositeBoardSet.has(row.stage) || row.stage === "deals_won" || row.stage === "sales_lost")
         );
         for (const row of rowsToRemove) {
           await db.delete(marketingStageLeads).where(eq(marketingStageLeads.id, row.id));

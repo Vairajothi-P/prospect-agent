@@ -28,13 +28,14 @@ export default function DealClosuresSection({
               <th className="py-3.5 px-4">Company</th>
               <th className="py-3.5 px-4">Email</th>
               <th className="py-3.5 px-4">Converted from</th>
+              <th className="py-3.5 px-4">Deal status</th>
               <th className="py-3.5 px-5">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
             {dealLeads.length === 0 ? (
               <tr>
-                <td colSpan={6} className="py-10 text-center text-slate-400">
+                <td colSpan={7} className="py-10 text-center text-slate-400">
                   No converted deals yet.
                 </td>
               </tr>
@@ -59,6 +60,17 @@ export default function DealClosuresSection({
                         ? "Marketing stage"
                         : "Sales stage"}
                     </span>
+                  </td>
+                  <td className="py-3.5 px-4 whitespace-nowrap">
+                    {lead.levelStatus === "Lost" ? (
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-red-50 text-red-700 border border-red-200">
+                        Deal Lost
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        Deal Won
+                      </span>
+                    )}
                   </td>
                   <td className="py-3.5 px-5 whitespace-nowrap">
                     <div className="flex items-center gap-2">

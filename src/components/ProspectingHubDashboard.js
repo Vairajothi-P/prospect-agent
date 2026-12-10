@@ -630,9 +630,29 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
     }
   };
 
+  const [validationPopup, setValidationPopup] = useState(null); // { fields: string[] } | null
+
   // Submit Company Profile and transition to Prospect AI Hub
   const handleSaveAndLaunchHub = async (e) => {
     e?.preventDefault();
+
+    const missingFields = [];
+    if (!String(companyProfile.name || "").trim()) missingFields.push("Company Name");
+    const websiteVal = String(companyProfile.website || "").trim();
+    if (!websiteVal || !/^https?:\/\/.+/i.test(websiteVal)) {
+      missingFields.push("Company Website (valid URL)");
+    }
+    if (!String(companyProfile.description || "").trim()) missingFields.push("Company Description");
+    if (!(companyProfile.targetIndustries?.length > 0)) missingFields.push("Target Industry");
+    if (!(companyProfile.targetLocations?.length > 0)) missingFields.push("Target Location");
+    if (!(companyProfile.targetCustomerTypes?.length > 0)) missingFields.push("Target Customer Type");
+
+    if (missingFields.length > 0) {
+      setValidationPopup({ fields: missingFields });
+      return;
+    }
+
+    setValidationPopup(null);
     try {
       const res = await fetch("/api/v1/company", {
         method: "PUT",
@@ -1838,7 +1858,7 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
             </div>
           </div>
 
-          <form onSubmit={handleSaveAndLaunchHub} className="flex flex-col gap-6">
+          <form noValidate onSubmit={handleSaveAndLaunchHub} className="flex flex-col gap-6">
             {/* CARD 1: Company Profile (Matching Image 1) */}
             <div className="bg-white border border-slate-200/90 rounded-2xl p-6 sm:p-8 shadow-xs flex flex-col gap-6">
               <h3 className="text-lg font-bold text-slate-900 pb-3 border-b border-slate-100 flex items-center gap-2.5">
@@ -3170,6 +3190,33 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
           >
             ✕
           </button>
+        </div>
+      )}
+
+      {/* Bottom Validation Pop-up (When required fields are missing on Next/Submit) */}
+      {validationPopup && (
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[80] w-[calc(100%-2rem)] max-w-lg animate-in fade-in slide-in-from-bottom-4 duration-200">
+          <div className="rounded-2xl border border-amber-300 bg-white dark:bg-slate-900 dark:border-amber-700 shadow-2xl px-4 py-3.5 flex items-start gap-3">
+            <div className="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+              <AlertTriangle className="w-4 h-4" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-extrabold text-slate-900 dark:text-slate-100">
+                Please fill out the required fields
+              </p>
+              <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
+                Missing: <strong className="text-amber-700 dark:text-amber-300">{validationPopup.fields.join(", ")}</strong>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setValidationPopup(null)}
+              className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded-lg cursor-pointer shrink-0"
+              aria-label="Close popup"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       )}
     </div>

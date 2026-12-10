@@ -366,417 +366,323 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
         </div>
       </header>
 
-      {/* 2. Hero Section (Luminous Light SaaS Mesh + Architectural Grid + Open ICP Orbit Showcase) */}
+      {/* 2. Hero Section (Left-Aligned Editorial Typography + Right Concentric Orbit Rings) */}
       <section id="platform" className="relative overflow-hidden">
         {/* Top Hero Banner */}
         <div className="relative isolate pt-10 pb-12 sm:pt-14 sm:pb-16 overflow-hidden">
-          {/* Clean Luminous Light Aurora & Architectural Grid Backdrop */}
+          {/* Clean Light Canvas + Right-Side Concentric Orbital Rings & Signal Dots */}
           <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none select-none">
-            <div className="absolute inset-0 bg-gradient-to-b from-[#f0f9ff]/80 via-[#f8fafc]/70 to-[#fdfdfd]" />
-            <div className="absolute -top-24 -left-20 w-[480px] h-[480px] rounded-full bg-[#059669]/10 blur-3xl" />
-            <div className="absolute -top-20 -right-20 w-[500px] h-[500px] rounded-full bg-[#2563eb]/10 blur-3xl" />
-            <div className="absolute top-12 left-1/2 -translate-x-1/2 w-[540px] h-[260px] rounded-full bg-[#097391]/8 blur-3xl" />
-            <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(148,163,184,0.13)_1px,transparent_1px),linear-gradient(to_bottom,rgba(148,163,184,0.13)_1px,transparent_1px)] bg-[size:44px_44px] [mask-image:radial-gradient(ellipse_78%_68%_at_50%_38%,#000_35%,transparent_100%)]" />
-            <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-b from-transparent to-[#fdfdfd]" />
+            <div className="absolute inset-0 bg-gradient-to-b from-[#f4f7fa] via-[#f8fafc] to-[#fdfdfd]" />
+            <svg
+              viewBox="0 0 720 560"
+              className="hidden sm:block absolute right-0 top-0 h-full w-full md:w-[68%] opacity-90"
+              preserveAspectRatio="xMaxYMid slice"
+              fill="none"
+            >
+              {/* Concentric Orbital Rings */}
+              <circle cx="650" cy="245" r="135" stroke="#e2e8f0" strokeWidth="1.2" />
+              <circle cx="650" cy="245" r="215" stroke="#e2e8f0" strokeWidth="1.2" />
+              <circle cx="650" cy="245" r="295" stroke="#e2e8f0" strokeWidth="1.2" />
+              <circle cx="650" cy="245" r="375" stroke="#e2e8f0" strokeWidth="1.2" />
+              <circle cx="650" cy="245" r="455" stroke="#e2e8f0" strokeWidth="1.2" />
+              <circle cx="650" cy="245" r="535" stroke="#e2e8f0" strokeWidth="1.2" />
+
+              {/* Highlighted Teal Arc Segments along the Rings */}
+              <path
+                d="M 412 315 A 295 295 0 0 0 475 428"
+                stroke="#097391"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+              />
+              <path
+                d="M 552 55 A 215 215 0 0 1 650 30"
+                stroke="#097391"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+              />
+
+              {/* Teal & Indigo Signal Nodes along Concentric Orbits */}
+              <circle cx="350" cy="70" r="5.5" fill="#4f46e5" />
+              <circle cx="490" cy="180" r="6" fill="#097391" />
+              <circle cx="585" cy="82" r="7" fill="#097391" />
+              <circle cx="242" cy="272" r="5.5" fill="#4f46e5" />
+              <circle cx="428" cy="356" r="5.5" fill="#097391" />
+              <circle cx="592" cy="396" r="5.5" fill="#4f46e5" />
+            </svg>
+            <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-b from-transparent to-[#fdfdfd]" />
           </div>
 
-          <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center flex flex-col items-center">
-            {/* Main Hero Headline */}
-            <h1 className="text-3xl sm:text-4xl md:text-6xl font-black leading-tight tracking-tight text-[#0f172a] max-w-5xl text-balance">
-              Turn Live Buying Signals into{" "}
-              <span className="bg-gradient-to-r from-[#2563eb] via-[#097391] to-[#059669] bg-clip-text text-transparent">
-                Predictable Revenue Pipeline
-              </span>
-            </h1>
+          <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-left flex flex-col lg:flex-row lg:items-center lg:justify-between gap-10">
+            <div className="max-w-2xl">
+              {/* Main Hero Headline (Left-Aligned) */}
+              <h1 className="text-4xl sm:text-5xl md:text-[58px] font-black leading-[1.08] tracking-tight text-[#0f172a]">
+                Turn Live Buying Signals into{" "}
+                <span className="text-[#097391]">
+                  Predictable Revenue Pipeline
+                </span>
+              </h1>
 
-            {/* Subtitle */}
-            <p className="mt-6 text-slate-600 max-w-2xl text-base md:text-lg font-medium leading-relaxed text-balance">
-              A unified platform that connects autonomous prospect discovery, waterfall enrichment, and multi-angle AI outreach into one powerful system. Scale faster and stay profitable.
-            </p>
+              {/* Subtitle */}
+              <p className="mt-5 text-slate-600 max-w-xl text-base md:text-[17px] font-medium leading-relaxed">
+                A unified platform that connects autonomous prospect discovery, waterfall enrichment, and multi-angle AI outreach into one powerful system. Scale faster and stay profitable.
+              </p>
 
-            {/* Hero CTAs */}
-            <div className="mt-8 flex flex-col sm:flex-row gap-4 w-full sm:w-auto">
-              <button
-                onClick={onLaunchProspectAI}
-                className="inline-flex items-center justify-center gap-3 rounded-full bg-[#097391] hover:bg-[#075f78] text-white px-8 py-4 font-black shadow-xl hover:shadow-[#097391]/35 transition-all hover:scale-105 cursor-pointer active:scale-95"
-              >
-                <span>Launch Prospect AI</span>
-                <ArrowRight className="w-5 h-5" />
-              </button>
+              {/* Hero CTAs */}
+              <div className="mt-8 flex flex-wrap items-center gap-4">
+                <button
+                  onClick={onLaunchProspectAI}
+                  className="inline-flex items-center justify-center gap-2.5 rounded-full bg-[#097391] hover:bg-[#075f78] text-white px-7 py-3.5 text-sm sm:text-base font-bold shadow-lg shadow-[#097391]/25 transition-all hover:scale-[1.02] cursor-pointer active:scale-95"
+                >
+                  <span>Launch Prospect AI</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
 
-              <button
-                onClick={onExploreHub}
-                className="inline-flex items-center justify-center gap-3 rounded-full border-2 border-slate-200 bg-white/90 hover:bg-white px-8 py-4 text-[#0f172a] font-black shadow-xs transition-all hover:border-slate-300 cursor-pointer active:scale-95"
-              >
-                <Zap className="w-4 h-4 text-[#097391]" />
-                <span>Explore Live Hub</span>
-              </button>
+                <button
+                  onClick={onExploreHub}
+                  className="inline-flex items-center justify-center gap-2.5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 px-7 py-3.5 text-[#0f172a] text-sm sm:text-base font-bold shadow-2xs transition-all hover:border-slate-300 cursor-pointer active:scale-95"
+                >
+                  <Zap className="w-4 h-4 text-orange-500 fill-orange-500" />
+                  <span>Explore Live Hub</span>
+                </button>
+              </div>
+
+              {/* Micro Stat Highlights with Left Border */}
+              <div className="mt-10 flex flex-wrap items-center gap-8 md:gap-12 text-left">
+                <div className="border-l-4 border-[#059669] pl-4">
+                  <p className="text-2xl md:text-3xl font-black text-[#0f172a]">3x</p>
+                  <p className="text-[10px] md:text-xs font-bold text-slate-500 uppercase tracking-widest">Pipeline Growth</p>
+                </div>
+                <div className="border-l-4 border-[#2563eb] pl-4">
+                  <p className="text-2xl md:text-3xl font-black text-[#0f172a]">98%</p>
+                  <p className="text-[10px] md:text-xs font-bold text-slate-500 uppercase tracking-widest">Verified Accuracy</p>
+                </div>
+                <div className="border-l-4 border-[#0f172a] pl-4">
+                  <p className="text-2xl md:text-3xl font-black text-[#0f172a]">Zero</p>
+                  <p className="text-[10px] md:text-xs font-bold text-slate-500 uppercase tracking-widest">Manual SDR Admin</p>
+                </div>
+              </div>
             </div>
 
-            {/* Micro Stat Highlights with Left Border */}
-            <div className="mt-10 inline-flex flex-wrap items-center justify-center gap-6 md:gap-12 text-left rounded-2xl bg-white/85 backdrop-blur-md border border-slate-200/80 shadow-[0_10px_30px_rgba(15,23,42,0.05)] px-6 py-4 sm:px-10 sm:py-5">
-              <div className="border-l-4 border-[#059669] pl-4">
-                <p className="text-2xl md:text-4xl font-black text-[#0f172a]">3x</p>
-                <p className="text-[10px] md:text-xs font-bold text-slate-500 uppercase tracking-widest">Pipeline Growth</p>
-              </div>
-              <div className="border-l-4 border-[#2563eb] pl-4">
-                <p className="text-2xl md:text-4xl font-black text-[#0f172a]">98%</p>
-                <p className="text-[10px] md:text-xs font-bold text-slate-500 uppercase tracking-widest">Verified Accuracy</p>
-              </div>
-              <div className="border-l-4 border-[#0f172a] pl-4">
-                <p className="text-2xl md:text-4xl font-black text-[#0f172a]">Zero</p>
-                <p className="text-[10px] md:text-xs font-bold text-slate-500 uppercase tracking-widest">Manual SDR Admin</p>
+            {/* Right: Floating Tilted Prospect AI Engine Card (Matching Img 1) */}
+            <div className="hidden lg:flex items-center justify-center shrink-0 pr-2 xl:pr-6">
+              <div className="w-[330px] rounded-2xl border border-slate-200/85 bg-white/95 backdrop-blur-md shadow-[0_18px_45px_rgba(15,23,42,0.08)] p-5 rotate-[2.5deg] hover:rotate-0 transition-transform duration-300">
+                <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0f172a]">
+                    <Sparkles className="w-3.5 h-3.5 text-[#097391]" />
+                    <span>Prospect AI Engine</span>
+                  </span>
+                  <span className="bg-[#e6f4f1] text-[#097391] text-[10.5px] font-bold px-2.5 py-0.5 rounded-full">
+                    Live ICP Engine
+                  </span>
+                </div>
+
+                <div className="mt-3.5 space-y-3">
+                  {[
+                    { initials: "ER", bg: "bg-[#097391]", name: "Elena Rostova", company: "CloudNova Systems", score: "98% ICP" },
+                    { initials: "AP", bg: "bg-[#4f46e5]", name: "Arthur Pendelton", company: "Acme Corp", score: "95% ICP" },
+                    { initials: "SL", bg: "bg-[#0f172a]", name: "Sarah Lin", company: "LogiFlow Logistics", score: "92% ICP" }
+                  ].map((row) => (
+                    <div key={row.initials} className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className={`w-7 h-7 rounded-full ${row.bg} text-white text-[10px] font-extrabold flex items-center justify-center shrink-0`}>
+                          {row.initials}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-[#0f172a] truncate">{row.name}</p>
+                          <p className="text-[11px] text-slate-500 truncate">{row.company}</p>
+                        </div>
+                      </div>
+                      <span className="bg-[#e6f4f1] text-[#097391] text-[10.5px] font-bold px-2.5 py-0.5 rounded-full shrink-0">
+                        {row.score}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           </div>
         </div>
 
-        {/* 3. Open Hero Showcase (Left Heading | Orbit <-> Green String <-> Account Research) */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 sm:pt-8 sm:pb-16 text-left">
-              <div
-                ref={orbitStageRef}
-                className="relative grid grid-cols-1 lg:grid-cols-[240px_360px_minmax(0,1fr)] xl:grid-cols-[265px_390px_minmax(0,1fr)] items-center gap-6 lg:gap-4 xl:gap-7"
-              >
-                {/* Plain Smooth String SVG Connector (Desktop: Glowing Selected Company -> Account Research) */}
-                {waveCoords && waveCoords.x2 > waveCoords.x1 + 10 && (
-                  <svg
-                    className="hidden lg:block absolute inset-0 w-full h-full pointer-events-none z-10 overflow-visible"
-                    fill="none"
-                  >
-                    <defs>
-                      <linearGradient
-                        id="icpStringGrad"
-                        gradientUnits="userSpaceOnUse"
-                        x1={waveCoords.x1}
-                        y1={waveCoords.y1}
-                        x2={waveCoords.x2}
-                        y2={waveCoords.y2}
-                      >
-                        <stop offset="0%" stopColor="#10B981" />
-                        <stop offset="100%" stopColor="#0D9488" />
-                      </linearGradient>
-                    </defs>
+        {/* 3. Open Hero Showcase (Left Heading | Minimalist Node Graph | Compact Account Research Card) */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-14 sm:pt-8 sm:pb-20 text-left">
+          <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-8 lg:gap-6 xl:gap-10">
+            {/* LEFT: Find ICP Heading + Subtitle */}
+            <div className="lg:col-span-4 text-left flex flex-col justify-center">
+              <h2 className="text-3xl sm:text-4xl font-black text-[#0f172a] leading-[1.12] tracking-tight">
+                Find ICP companies and contacts
+              </h2>
+              <p className="mt-4 text-sm sm:text-[15px] text-slate-600 font-medium leading-relaxed max-w-sm">
+                Stop spending hours searching LinkedIn. Prospect AI delivers accurate company and decision-maker data and automates account research to fuel your prospecting.
+              </p>
+            </div>
 
-                    <path
-                      d={buildStringPath(
-                        waveCoords.x1,
-                        waveCoords.y1,
-                        waveCoords.x2,
-                        waveCoords.y2
-                      )}
-                      stroke="url(#icpStringGrad)"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                    />
-                    <circle
-                      cx={waveCoords.x1}
-                      cy={waveCoords.y1}
-                      r="3.5"
-                      fill="#10B981"
-                      stroke="#FFFFFF"
-                      strokeWidth="1.5"
-                    />
-                  </svg>
-                )}
+            {/* CENTER: Minimalist Connected Node Graph */}
+            <div className="lg:col-span-4 flex items-center justify-center select-none">
+              <div className="relative w-full max-w-[340px] aspect-square">
+                {/* Subtle Network Connecting Lines */}
+                <svg
+                  viewBox="0 0 340 340"
+                  className="absolute inset-0 w-full h-full pointer-events-none"
+                  fill="none"
+                >
+                  {/* PiBi center (72, 178) to nodes */}
+                  <line x1="72" y1="178" x2="116" y2="54" stroke="#e2e8f0" strokeWidth="1.2" />
+                  <line x1="72" y1="178" x2="176" y2="114" stroke="#cbd5e1" strokeWidth="1.4" />
+                  <line x1="72" y1="178" x2="264" y2="178" stroke="#e2e8f0" strokeWidth="1.2" strokeDasharray="3 3" />
+                  <line x1="72" y1="178" x2="176" y2="250" stroke="#e2e8f0" strokeWidth="1.2" />
+                  <line x1="72" y1="178" x2="112" y2="296" stroke="#e2e8f0" strokeWidth="1.2" />
+                  <line x1="176" y1="114" x2="264" y2="178" stroke="#e2e8f0" strokeWidth="1.2" />
+                  <line x1="264" y1="178" x2="176" y2="250" stroke="#e2e8f0" strokeWidth="1.2" />
+                </svg>
 
-                {/* LEFT SIDE: Find ICP Heading + Subtitle */}
-                <div className="text-center lg:text-left flex flex-col justify-center">
-                  <h2 className="text-2xl sm:text-3xl xl:text-[32px] font-black text-[#0f172a] leading-[1.15] tracking-tight">
-                    <span className="underline decoration-[#059669]/80 decoration-[2.5px] underline-offset-[6px]">
-                      Find ICP companies and contacts
-                    </span>
-                  </h2>
-                  <p className="mt-4 text-sm sm:text-[15px] text-slate-600 font-medium leading-relaxed">
-                    Stop spending hours searching LinkedIn. Prospect AI delivers accurate company and decision-maker data and automates account research to fuel your prospecting.
-                  </p>
+                {/* Role Pills */}
+                <span
+                  className="absolute -translate-x-1/2 -translate-y-1/2 bg-[#e6f4f1] text-[#097391] text-[11px] font-semibold px-3 py-1 rounded-full pointer-events-none whitespace-nowrap"
+                  style={{ left: "83%", top: "17%" }}
+                >
+                  Influencer
+                </span>
+                <span
+                  className="absolute -translate-x-1/2 -translate-y-1/2 bg-[#e6f4f1] text-[#097391] text-[11px] font-semibold px-3 py-1 rounded-full pointer-events-none whitespace-nowrap"
+                  style={{ left: "83%", top: "84%" }}
+                >
+                  Executive
+                </span>
+
+                {/* Central PiBi Node */}
+                <div
+                  className="absolute -translate-x-1/2 -translate-y-1/2 w-20 h-20 rounded-full bg-white border-2 border-[#097391] shadow-xs flex items-center justify-center p-2 pointer-events-none z-10 overflow-hidden"
+                  style={{ left: "21%", top: "52%" }}
+                >
+                  <img
+                    src="/brands/pibi-orbit.png"
+                    alt="PiBi"
+                    className="w-full h-full object-contain rounded-full"
+                  />
                 </div>
 
-                {/* CENTER: Spacious Mirrored PiBi Brand Orbit */}
-                <div className="flex items-center justify-center select-none">
-                  <div className="relative w-full max-w-[390px] aspect-[430/410]">
-                    {/* SVG Right-Curving Orbital Arc around PiBi Circle */}
-                    <svg
-                      viewBox="0 0 430 410"
-                      className="absolute inset-0 w-full h-full pointer-events-none"
-                      fill="none"
-                    >
-                      <path
-                        d="M 135 32.3 A 178 178 0 0 1 135 377.7"
-                        stroke="#CBD5E1"
-                        strokeWidth="4.5"
-                        strokeLinecap="round"
-                      />
-                    </svg>
+                {/* 5 Interactive Company Nodes */}
+                {[
+                  { id: "beatoven", left: "34%", top: "16%", size: 48 },
+                  { id: "longshot", left: "52%", top: "33.5%", size: 78 },
+                  { id: "convin", left: "78%", top: "52%", size: 78 },
+                  { id: "listnr", left: "52%", top: "73.5%", size: 60 },
+                  { id: "postify", left: "33%", top: "87%", size: 54 }
+                ].map((pos) => {
+                  const company = ORBIT_COMPANIES.find((c) => c.id === pos.id);
+                  if (!company) return null;
+                  const isSelected = company.id === selectedOrbitCompanyId;
 
-                    {/* Static Role Pills along the Outer Curve */}
-                    <span
-                      className="absolute -translate-x-1/2 -translate-y-1/2 bg-[#F3EFFF] text-slate-600 border border-[#E4DCF9] text-[11px] font-semibold px-3.5 py-1 rounded-full shadow-2xs pointer-events-none whitespace-nowrap rotate-[22deg]"
-                      style={{ left: "79%", top: "14.5%" }}
-                    >
-                      Influencer
-                    </span>
-                    <span
-                      className="absolute -translate-x-1/2 -translate-y-1/2 bg-[#F1F2F4] text-slate-500 border border-slate-200/80 text-[11px] font-semibold px-3.5 py-1 rounded-full shadow-2xs pointer-events-none whitespace-nowrap -rotate-[34deg]"
-                      style={{ left: "79%", top: "85.5%" }}
-                    >
-                      Executive
-                    </span>
-
-                    {/* Clean Pure-White Central PiBi Logo Circle (Positioned Left of the Arc) */}
-                    <div
-                      className="absolute -translate-x-1/2 -translate-y-1/2 w-[96px] h-[96px] sm:w-[112px] sm:h-[112px] rounded-full bg-white shadow-[0_16px_45px_rgba(15,23,42,0.12)] border border-slate-100 flex items-center justify-center p-2.5 pointer-events-none z-10 overflow-hidden"
-                      style={{ left: "21.4%", top: "50%" }}
+                  return (
+                    <button
+                      key={company.id}
+                      type="button"
+                      onClick={() => setSelectedOrbitCompanyId(company.id)}
+                      title={`${company.name} — Click to preview Account Research`}
+                      className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full flex items-center justify-center cursor-pointer transition-all duration-200 focus:outline-none ${isSelected
+                        ? "z-20 border-2 border-[#097391] bg-white shadow-md scale-105"
+                        : "z-10 border border-slate-200/90 bg-white shadow-xs hover:border-[#097391]/50 hover:scale-105"
+                        }`}
+                      style={{
+                        left: pos.left,
+                        top: pos.top,
+                        width: `${pos.size}px`,
+                        height: `${pos.size}px`
+                      }}
                     >
                       <img
-                        src="/brands/pibi-orbit.png"
-                        alt="PiBi Prospect AI"
-                        className="w-full h-full object-contain rounded-full"
+                        src={company.src}
+                        alt={company.name}
+                        className={
+                          company.wideWidthPx
+                            ? "w-[82%] h-[65%] object-contain pointer-events-none"
+                            : "w-full h-full rounded-full object-cover pointer-events-none"
+                        }
                       />
-                    </div>
 
-                    {/* 5 Spacious Brand Circles curving Right of the PiBi Logo */}
-                    {ORBIT_COMPANIES.map((company) => {
-                      const isSelected = company.id === selectedOrbitCompanyId;
-                      const circleDim = company.sizePx;
-                      return (
-                        <React.Fragment key={company.id}>
-                          {/* Outer Emerald/Teal Aura Glow ONLY for Selected Company */}
-                          {isSelected && (
-                            <div
-                              className="absolute rounded-full bg-gradient-to-tr from-emerald-400/55 via-teal-400/50 to-green-300/55 blur-md pointer-events-none z-10 animate-icp-aura"
-                              style={{
-                                left: `${company.leftPct}%`,
-                                top: `${company.topPct}%`,
-                                width: `${circleDim + 32}px`,
-                                height: `${circleDim + 32}px`
-                              }}
-                            />
-                          )}
+                      {isSelected && (
+                        <span
+                          className="absolute -top-1 -right-0.5 w-5 h-5 rounded-full bg-[#097391] text-white border-2 border-white flex items-center justify-center shadow-xs z-30"
+                          aria-label="Matched ICP"
+                        >
+                          <Check className="w-3 h-3 stroke-[3]" />
+                        </span>
+                      )}
 
-                          <button
-                            ref={(el) => {
-                              orbitCompanyRefs.current[company.id] = el;
-                            }}
-                            type="button"
-                            onClick={() => setSelectedOrbitCompanyId(company.id)}
-                            title={`${company.name}${isSelected ? " (Selected ICP Match)" : " — Click to preview Account Research"}`}
-                            className={`absolute rounded-full flex items-center justify-center cursor-pointer transition-all duration-300 focus:outline-none ${isSelected
-                              ? "z-20 animate-icp-pop"
-                              : "-translate-x-1/2 -translate-y-1/2 z-10 hover:scale-105 opacity-95"
-                              }`}
-                            style={{
-                              left: `${company.leftPct}%`,
-                              top: `${company.topPct}%`,
-                              width: `${company.wideWidthPx || circleDim}px`,
-                              height: `${circleDim}px`
-                            }}
-                          >
-                            {/* Inner Circular Plate (carries glow & border cleanly) */}
-                            <span
-                              className={`relative rounded-full flex items-center justify-center transition-all duration-300 ${isSelected
-                                ? "animate-icp-glow"
-                                : "ring-1 ring-slate-200/90 shadow-xs"
-                                }`}
-                              style={{
-                                width: `${circleDim}px`,
-                                height: `${circleDim}px`
-                              }}
-                            >
-                              <img
-                                src={company.src}
-                                alt={company.name}
-                                className={
-                                  company.wideWidthPx
-                                    ? "max-w-none h-[58px] w-[88px] object-contain pointer-events-none"
-                                    : "w-full h-full rounded-full object-cover pointer-events-none"
-                                }
-                              />
+                      {isSelected && (
+                        <span className="absolute left-1/2 -translate-x-1/2 -bottom-7 inline-flex items-center bg-[#e6f4f1] text-[#097391] text-[10.5px] font-bold px-2.5 py-0.5 rounded-full whitespace-nowrap z-30 pointer-events-none">
+                          ICP Match
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
-                              {/* Glowing Pop Tick Badge ONLY on Selected Company */}
-                              {isSelected && (
-                                <span
-                                  className="absolute -top-0.5 -right-0.5 w-5 h-5 rounded-full bg-[#4EA031] text-white border-2 border-white flex items-center justify-center shadow-[0_0_12px_rgba(34,197,94,0.85)] z-30"
-                                  aria-label="Matched ICP"
-                                >
-                                  <Check className="w-3 h-3 stroke-[3.5]" />
-                                </span>
-                              )}
-
-                              {/* Active "ICP Match" Pill tucked neatly on the Selected Company */}
-                              {isSelected && (
-                                <span
-                                  className={`absolute ${company.pillPosition === "left"
-                                    ? "right-full mr-2.5 top-1/2 -translate-y-1/2"
-                                    : company.pillPosition === "top"
-                                      ? "left-1/2 -translate-x-1/2 -top-7"
-                                      : "left-1/2 -translate-x-1/2 -bottom-6"
-                                    } inline-flex items-center gap-1 bg-[#F0FDF4] text-[#3F8326] border border-[#55A638] text-[9.5px] font-bold px-2 py-0.5 rounded-full shadow-[0_0_12px_rgba(85,166,56,0.35)] whitespace-nowrap z-30 pointer-events-none`}
-                                >
-                                  <CheckCircle2 className="w-2.5 h-2.5 text-[#4EA031]" />
-                                  <span>ICP Match</span>
-                                </span>
-                              )}
-                            </span>
-                          </button>
-                        </React.Fragment>
-                      );
-                    })}
-                  </div>
+            {/* RIGHT: Compact Account Research Card (Matching Img 1) */}
+            <div className="lg:col-span-4">
+              <div className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_14px_40px_rgba(15,23,42,0.06)] p-6">
+                {/* Top Row: Company Account + ICP Match Pill */}
+                <div className="flex items-start justify-between gap-3">
+                  <h3 className="text-base font-extrabold text-[#0f172a] leading-snug">
+                    {activeOrbitCompany.name}
+                    <br />
+                    Account
+                  </h3>
+                  <span className="inline-flex items-center text-center bg-[#e6f4f1] text-[#097391] text-[11px] font-bold px-3 py-1.5 rounded-full leading-tight shrink-0">
+                    Account Research •
+                    <br />
+                    {activeOrbitCompany.research.icpScore} ICP Match
+                  </span>
                 </div>
 
-                {/* Mobile Plain Vertical String Connector */}
-                <div className="flex lg:hidden justify-center -my-2 pointer-events-none">
-                  <svg width="24" height="36" viewBox="0 0 24 36" fill="none">
-                    <path
-                      d="M 12 2 L 12 34"
-                      stroke="#10B981"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                    />
-                    <circle cx="12" cy="32" r="3" fill="#10B981" />
-                  </svg>
+                {/* 4 Progress Steps */}
+                <div className="mt-5 space-y-3.5">
+                  {accountResearchSteps.map(({ key, label, detail, progress, done }) => (
+                    <div key={key} className="space-y-1.5">
+                      <div className="grid grid-cols-2 items-start gap-3 text-xs">
+                        <span
+                          className={
+                            done
+                              ? "text-slate-600 font-medium leading-snug"
+                              : "text-[#097391] font-semibold leading-snug"
+                          }
+                        >
+                          {label}
+                        </span>
+                        <span className="text-slate-500 font-medium text-left leading-snug">
+                          {detail}
+                          {done ? " ✓" : ""}
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-[#097391] rounded-full transition-all duration-500"
+                          style={{ width: `${progress}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
                 </div>
 
-                {/* RIGHT: Bigger Dynamic Account Research Panel */}
-                <div className="relative bg-white rounded-2xl border border-slate-200/85 p-5 sm:p-6 flex flex-col justify-between shadow-[0_10px_32px_rgba(15,23,42,0.05)] min-w-0">
-                  {/* Plain Receiver Anchor Dot on Left Border */}
-                  <div
-                    ref={researchAnchorRef}
-                    className="hidden lg:flex items-center justify-center absolute -left-2 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-white border-2 border-emerald-500 z-20"
-                  >
-                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                  </div>
-
-                  {/* Visual Illustration Area */}
-                  <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row items-center justify-center gap-5 pt-1 pb-4">
-                    {/* Stacked Tilted Account Research Card (Updates Logo & Company Name) */}
-                    <div className="relative w-[140px] h-[130px] shrink-0">
-                      <div className="absolute inset-0 bg-white/80 border border-slate-200/80 rounded-2xl -rotate-6 -translate-x-1.5 translate-y-1 shadow-2xs" />
-                      <div className="relative h-full bg-white border border-slate-100 rounded-2xl shadow-[0_12px_32px_rgba(15,23,42,0.08)] rotate-2 flex flex-col items-center justify-center p-3.5 gap-2 transition-all duration-300">
-                        <span className="text-[13px] font-semibold text-slate-600 leading-tight text-center">
-                          Account
-                          <br />
-                          Research
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          <span className="w-6.5 h-6.5 rounded-full overflow-hidden border border-slate-200 flex items-center justify-center bg-white shrink-0 shadow-2xs">
-                            <img
-                              src={activeOrbitCompany.src}
-                              alt={activeOrbitCompany.name}
-                              className={
-                                activeOrbitCompany.wideWidthPx
-                                  ? "w-full h-full object-contain p-0.5"
-                                  : "w-full h-full object-cover"
-                              }
-                            />
-                          </span>
-                          <span className="text-[13px] font-bold text-slate-900 tracking-tight truncate max-w-[84px]">
-                            {activeOrbitCompany.name}
-                          </span>
-                        </div>
-                        <span className="text-[10px] font-bold text-[#3F8326] bg-[#F0FDF4] border border-[#55A638]/40 px-2 py-0.5 rounded-full whitespace-nowrap">
-                          {activeOrbitCompany.research.icpScore} ICP Match
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Checklist & Enriched ICP Contacts Row */}
-                    <div className="w-full max-w-[320px] xl:flex-1 min-w-0 flex flex-col gap-2.5">
-                      <div className="flex items-center justify-between gap-2 mb-0.5">
-                        <div className="flex items-center gap-2">
-                          <span className="w-5 h-5 rounded-full overflow-hidden border border-slate-200 bg-white flex items-center justify-center shrink-0">
-                            <img
-                              src={activeOrbitCompany.src}
-                              alt={activeOrbitCompany.name}
-                              className={
-                                activeOrbitCompany.wideWidthPx
-                                  ? "w-full h-full object-contain p-0.5"
-                                  : "w-full h-full object-cover"
-                              }
-                            />
-                          </span>
-                          <span className="text-xs sm:text-[13px] font-bold text-slate-800">
-                            {activeOrbitCompany.name} Account
-                          </span>
-                        </div>
-                      </div>
-
-                      {accountResearchSteps.map(({ key, label, detail, Icon, progress, done }) => (
-                        <div key={key} className="space-y-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <Icon className={`w-3.5 h-3.5 shrink-0 ${done ? "text-slate-400" : "text-[#55a638]"}`} />
-                              <span className={`text-[11.5px] font-medium whitespace-nowrap ${done ? "text-slate-600" : "text-[#4f9a35] font-semibold"}`}>
-                                {label}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <span className={`text-[10.5px] truncate max-w-[125px] ${done ? "text-slate-500 font-medium" : "text-[#4f9a35] font-semibold"}`}>
-                                {detail}
-                              </span>
-                              {done ? (
-                                <Check className="w-3.5 h-3.5 text-[#4f9a35] shrink-0" />
-                              ) : (
-                                <Settings className="w-3.5 h-3.5 text-slate-400 animate-spin [animation-duration:6s] shrink-0" />
-                              )}
-                            </div>
-                          </div>
-                          <div className="w-full h-1.5 bg-slate-200/80 rounded-full overflow-hidden">
-                            <div
-                              className="h-full bg-[#55a638] rounded-full transition-all duration-500"
-                              style={{ width: `${progress}%` }}
-                            />
-                          </div>
-                        </div>
-                      ))}
-
-                      {/* Overlapping Avatar Circles + Dynamic "+N" + Loader */}
-                      <div className="flex items-center gap-2 pt-1.5">
-                        <div className="flex items-center -space-x-1.5">
-                          {RESEARCH_AVATARS.map((av) => (
-                            <div
-                              key={av.id}
-                              className="w-6.5 h-6.5 rounded-full border-2 border-white overflow-hidden shadow-2xs shrink-0"
-                              style={{ backgroundColor: av.bg }}
-                            >
-                              <svg viewBox="0 0 24 24" className="w-full h-full">
-                                <circle cx="12" cy="8.5" r="4" fill={av.skin} />
-                                <path d="M8 7.5c0-2.5 1.8-4.2 4-4.2s4 1.7 4 4.2c-.8-1.4-2.2-2-4-2s-3.2.6-4 2z" fill={av.hair} />
-                                <path d="M4.5 22c.8-4 3.6-6.2 7.5-6.2s6.7 2.2 7.5 6.2H4.5z" fill={av.shirt} />
-                              </svg>
-                            </div>
-                          ))}
-                          <span className="w-6.5 h-6.5 rounded-full bg-slate-200 border-2 border-white text-slate-700 text-[10px] font-bold flex items-center justify-center shrink-0">
-                            +{activeOrbitCompany.research.extraContacts}
-                          </span>
-                        </div>
-
-                        {/* Radial Spoke Spinner */}
-                        <svg className="w-4 h-4 text-slate-800 animate-spin [animation-duration:2.4s]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-                          <line x1="12" y1="2.5" x2="12" y2="5.5" />
-                          <line x1="12" y1="18.5" x2="12" y2="21.5" opacity="0.35" />
-                          <line x1="4.9" y1="4.9" x2="7.1" y2="7.1" opacity="0.85" />
-                          <line x1="16.9" y1="16.9" x2="19.1" y2="19.1" opacity="0.45" />
-                          <line x1="2.5" y1="12" x2="5.5" y2="12" opacity="0.7" />
-                          <line x1="18.5" y1="12" x2="21.5" y2="12" opacity="0.25" />
-                          <line x1="4.9" y1="19.1" x2="7.1" y2="16.9" opacity="0.55" />
-                          <line x1="16.9" y1="7.1" x2="19.1" y2="4.9" opacity="0.95" />
-                        </svg>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Bottom Text Copy inside Right Panel */}
-                  <div className="pt-3 border-t border-slate-200/70">
-                    <h3 className="text-lg sm:text-xl font-bold text-[#0f172a] leading-snug underline decoration-[#0f172a]/85 decoration-[1.5px] underline-offset-4">
-                      Automate account research
-                    </h3>
-                    <p className="mt-2.5 text-xs sm:text-sm text-slate-600 leading-relaxed font-normal">
-                      Skip manual research delays. Prospect AI delivers instant {activeOrbitCompany.research.highlight} insights for <strong className="text-slate-800 font-semibold">{activeOrbitCompany.name}</strong> to accelerate your outreach.
-                    </p>
-                  </div>
+                {/* Bottom Divider & Summary */}
+                <div className="mt-5 pt-4 border-t border-slate-100">
+                  <h4 className="text-base font-extrabold text-[#0f172a] leading-snug">
+                    Automate account research
+                  </h4>
+                  <p className="mt-2 text-xs sm:text-[13px] text-slate-600 leading-relaxed font-normal">
+                    Skip manual research delays. Prospect AI delivers instant{" "}
+                    {activeOrbitCompany.research.highlight} insights for{" "}
+                    <strong className="text-slate-900 font-semibold">
+                      {activeOrbitCompany.name}
+                    </strong>{" "}
+                    to accelerate your outreach.
+                  </p>
                 </div>
               </div>
+            </div>
+          </div>
         </div>
       </section>
 
