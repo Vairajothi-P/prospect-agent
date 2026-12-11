@@ -51,6 +51,7 @@ import {
 import LandingPage from "./LandingPage";
 import MarketingStageBoard from "./MarketingStageBoard";
 import DealsBoard from "./DealsBoard";
+import LeadManagementWorkspace from "./LeadManagementWorkspace";
 
 // Inline LinkedIn Icon SVG
 function LinkedInIcon(props) {
@@ -76,6 +77,35 @@ function PiBiLogo({ className = "h-7 w-auto", ...props }) {
 export default function ProspectingHubDashboard({ initialView = "landing" }) {
   // Main view state: "landing" | "company_onboarding" (/company-profile) | "prospect_hub" (/prospect-hub, /crm) | "marketing_stage" (/marketing-stage) | "sales_stage" (/sales-stage) | "deals" (/deals)
   const [currentView, setCurrentView] = useState(initialView);
+  const [teamRole, setTeamRole] = useState(null); // "marketing" | "sales" | null
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const saved = window.sessionStorage.getItem("pibi_team_role");
+    if (saved === "marketing") {
+      window.location.replace("/workspace/marketing");
+      return;
+    }
+    if (saved === "sales") {
+      window.location.replace("/workspace/sales");
+      return;
+    }
+    if (saved === "admin") {
+      Promise.resolve().then(() => setTeamRole("admin"));
+    }
+  }, []);
+
+  const selectTeamRole = (role) => {
+    setTeamRole(role);
+    if (typeof window !== "undefined") {
+      if (role) {
+        window.sessionStorage.setItem("pibi_team_role", role);
+      } else {
+        window.sessionStorage.removeItem("pibi_team_role");
+      }
+    }
+    navigateToView("company_onboarding");
+  };
 
   // Synchronized navigation between routes and views
   const navigateToView = (view, replace = false) => {
@@ -83,6 +113,7 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
     let path = "/";
     if (view === "company_onboarding") path = "/company-profile";
     else if (view === "prospect_hub") path = "/prospect-hub";
+    else if (view === "lead_management") path = "/lead-management";
     else if (view === "marketing_stage") path = "/marketing-stage";
     else if (view === "sales_stage") path = "/sales-stage";
     else if (view === "deals") path = "/deals";
@@ -99,6 +130,14 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
     }
   };
 
+  useEffect(() => {
+    if (teamRole === "marketing" && currentView === "sales_stage") {
+      navigateToView("marketing_stage", true);
+    } else if (teamRole === "sales" && currentView === "marketing_stage") {
+      navigateToView("sales_stage", true);
+    }
+  }, [teamRole, currentView]);
+
   // Keep view in sync with browser URL location and back/forward buttons
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -109,6 +148,8 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
         setCurrentView("company_onboarding");
       } else if (pathname === "/prospect-hub" || pathname === "/crm" || pathname === "/prospects") {
         setCurrentView("prospect_hub");
+      } else if (pathname === "/lead-management") {
+        setCurrentView("lead_management");
       } else if (pathname === "/marketing-stage") {
         setCurrentView("marketing_stage");
       } else if (pathname === "/sales-stage") {
@@ -123,7 +164,9 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
               ? "/company-profile"
               : initialView === "prospect_hub"
                 ? "/prospect-hub"
-                : initialView === "marketing_stage"
+                : initialView === "lead_management"
+                  ? "/lead-management"
+                  : initialView === "marketing_stage"
                   ? "/marketing-stage"
                   : initialView === "sales_stage"
                     ? "/sales-stage"
@@ -994,6 +1037,7 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
         onLaunchProspectAI={() => navigateToView("company_onboarding")}
         onExploreHub={() => navigateToView("prospect_hub")}
         onOpenMarketingStage={() => navigateToView("marketing_stage")}
+        onLoginTeam={selectTeamRole}
         isDarkMode={isDarkMode}
       />
     );
@@ -1211,7 +1255,10 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
                         <button
                           onClick={() => {
                             setShowProfile(false);
-                            alert("Signed out from Prospect AI session.");
+                            if (typeof window !== "undefined") {
+                              window.sessionStorage.removeItem("pibi_team_role");
+                              window.location.href = "/login";
+                            }
                           }}
                           className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium hover:bg-red-50 dark:hover:bg-red-950/40 text-red-600 dark:text-red-400 flex items-center gap-2 cursor-pointer"
                         >
@@ -1222,6 +1269,25 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
                     </div>
                   )}
                 </div>
+
+                {/* 5. Admin Logout Button */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (typeof window !== "undefined") {
+                      window.sessionStorage.removeItem("pibi_team_role");
+                      window.location.href = "/login";
+                    }
+                  }}
+                  title="Logout"
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${isDarkMode
+                    ? "border-slate-700 text-slate-200 hover:bg-slate-800 hover:text-white"
+                    : "border-slate-200 text-slate-700 hover:bg-red-50 hover:text-red-600 hover:border-red-200"
+                    }`}
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Logout</span>
+                </button>
               </div>
             </div>
           </div>
@@ -1234,19 +1300,21 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
             : "bg-white/95 backdrop-blur-md border-slate-200/80 shadow-[0_2px_12px_rgba(15,23,42,0.03)]"
             }`}
         >
-          <div className="max-w-6xl mx-auto px-4 sm:px-8 py-5">
+          <div className="max-w-6xl mx-auto px-4 sm:px-8 py-2.5">
             {(() => {
               const activeLevelIdx =
                 currentView === "company_onboarding"
                   ? 0
                   : currentView === "prospect_hub"
                     ? 1
-                    : currentView === "marketing_stage" || currentView === "sales_stage"
+                    : currentView === "lead_management"
                       ? 2
-                      : currentView === "deals"
+                      : currentView === "marketing_stage" || currentView === "sales_stage"
                         ? 3
-                        : 0;
-              const progressPct = (activeLevelIdx / 3) * 100;
+                        : currentView === "deals"
+                          ? 4
+                          : 0;
+              const progressPct = (activeLevelIdx / 4) * 100;
 
               const steps = [
                 {
@@ -1264,18 +1332,30 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
                   onClick: () => navigateToView("prospect_hub")
                 },
                 {
-                  id: "separating_leads",
+                  id: "lead_management",
                   level: "Level 3",
+                  title: "Lead Management",
+                  onClick: () => navigateToView("lead_management")
+                },
+                {
+                  id: "separating_leads",
+                  level: "Level 4",
                   title: "Separating Leads",
                   iconSrc: "/icons/level-3.png",
                   onClick: () =>
                     navigateToView(
-                      currentView === "sales_stage" ? "sales_stage" : "marketing_stage"
+                      teamRole === "marketing"
+                        ? "marketing_stage"
+                        : teamRole === "sales"
+                          ? "sales_stage"
+                          : currentView === "sales_stage"
+                            ? "sales_stage"
+                            : "marketing_stage"
                     )
                 },
                 {
                   id: "deals",
-                  level: "Level 4",
+                  level: "Level 5",
                   title: "Deals",
                   iconSrc: "/icons/level-4.png",
                   onClick: () => navigateToView("deals")
@@ -1284,9 +1364,9 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
 
               return (
                 <div className="relative">
-                  {/* Connecting Track Strictly Between Step 1 Center (12.5%) & Step 4 Center (87.5%) */}
+                  {/* Connecting Track Strictly Between Step 1 Center (10%) & Step 5 Center (90%) */}
                   <div
-                    className={`hidden sm:block absolute left-[12.5%] right-[12.5%] top-[24px] h-[2px] rounded-full overflow-hidden ${isDarkMode ? "bg-slate-800" : "bg-slate-200/85"
+                    className={`hidden sm:block absolute left-[10%] right-[10%] top-[18px] h-[2px] rounded-full overflow-hidden ${isDarkMode ? "bg-slate-800" : "bg-slate-200/85"
                       }`}
                   >
                     <div
@@ -1295,7 +1375,7 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
                     />
                   </div>
 
-                  <div className="relative grid grid-cols-2 sm:grid-cols-4 gap-5 sm:gap-6">
+                  <div className="relative grid grid-cols-2 sm:grid-cols-5 gap-4 sm:gap-5">
                     {steps.map((step, idx) => {
                       const isActive = idx === activeLevelIdx;
                       const isCompleted = idx < activeLevelIdx;
@@ -1308,13 +1388,13 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
                           className="group flex flex-col items-center text-center cursor-pointer focus:outline-none px-2"
                         >
                           <span
-                            className={`relative z-10 w-20 h-16 px-2 flex items-center justify-center transition-all duration-200 ${isDarkMode ? "bg-[#0D1117]" : "bg-white"
+                            className={`relative z-10 w-14 h-9 px-2 flex items-center justify-center transition-all duration-200 ${isDarkMode ? "bg-[#0D1117]" : "bg-white"
                               }`}
                           >
                             {step.id === "company_onboarding" ? (
                               <svg
                                 viewBox="0 0 64 64"
-                                className={`w-16 h-16 transition-opacity duration-200 ${isActive
+                                className={`w-9 h-9 transition-opacity duration-200 ${isActive
                                   ? "opacity-100 drop-shadow-xs"
                                   : isCompleted
                                     ? "opacity-90"
@@ -1329,11 +1409,20 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
                                   d="M23 9C21.3431 9 20 10.3431 20 12V51H44V12C44 10.3431 42.6569 9 41 9H23ZM26 14H30V18H26V14ZM34 14H38V18H34V14ZM26 21H30V25H26V21ZM34 21H38V25H34V21ZM26 28H30V32H26V28ZM34 28H38V32H34V28ZM26 35H30V39H26V35ZM34 35H38V39H34V35ZM26 42H30V46H26V42ZM34 42H38V46H34V42ZM12 21C10.3431 21 9 22.3431 9 24V51H18V21H12ZM12 28H15V32H12V28ZM12 35H15V39H12V35ZM12 42H15V46H12V42ZM46 21H52C53.6569 21 55 22.3431 55 24V51H46V21ZM49 28H52V32H49V28ZM49 35H52V39H49V35ZM49 42H52V46H49V42ZM7 53H57V57H7V53Z"
                                 />
                               </svg>
+                            ) : step.id === "lead_management" ? (
+                              <Users
+                                className={`w-7 h-7 text-[#00786F] transition-all duration-200 ${isActive
+                                  ? "scale-110 opacity-100 drop-shadow-xs"
+                                  : isCompleted
+                                    ? "opacity-90 group-hover:scale-105"
+                                    : "opacity-55 grayscale-[30%] group-hover:opacity-90 group-hover:grayscale-0 group-hover:scale-105"
+                                  }`}
+                              />
                             ) : (
                               <span
                                 role="img"
                                 aria-label={step.title}
-                                className={`${step.id === "separating_leads" ? "w-12 h-12" : "w-10 h-10"} block bg-[#00786F] transition-all duration-200 ${isActive
+                                className={`${step.id === "separating_leads" ? "w-8 h-8" : "w-7 h-7"} block bg-[#00786F] transition-all duration-200 ${isActive
                                   ? "scale-110 opacity-100 drop-shadow-xs"
                                   : isCompleted
                                     ? "opacity-90 group-hover:scale-105"
@@ -1354,7 +1443,7 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
                           </span>
 
                           <span
-                            className={`mt-2 text-[11px] font-bold uppercase tracking-wider transition-colors ${isActive
+                            className={`mt-1 text-[10px] font-bold uppercase tracking-wider transition-colors ${isActive
                               ? "text-[#097391] dark:text-teal-400"
                               : isCompleted
                                 ? "text-slate-500 dark:text-slate-400"
@@ -1365,7 +1454,7 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
                           </span>
 
                           <span
-                            className={`mt-0.5 text-xs sm:text-[13px] tracking-tight transition-colors ${isActive
+                            className={`text-[11px] sm:text-xs tracking-tight transition-colors ${isActive
                               ? "font-extrabold text-[#059669] dark:text-emerald-400"
                               : isCompleted
                                 ? "font-bold text-slate-700 dark:text-slate-200"
@@ -1384,42 +1473,46 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
               );
             })()}
 
-            {/* Level 3 Sub-Switcher: Marketing Stage & Sales Stage */}
+            {/* Level 3 Sub-Switcher: Marketing Stage & Sales Stage (filtered by logged-in teamRole) */}
             {(currentView === "marketing_stage" || currentView === "sales_stage") && (
-              <div className="mt-4 pt-3.5 border-t border-slate-200/70 dark:border-slate-800 flex items-center justify-center">
+              <div className="mt-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800 flex items-center justify-center">
                 <div
                   className={`inline-flex items-center p-1 rounded-xl border ${isDarkMode
                     ? "bg-slate-900 border-slate-800"
                     : "bg-slate-100/90 border-slate-200/90"
                     }`}
                 >
-                  <button
-                    type="button"
-                    onClick={() => navigateToView("marketing_stage")}
-                    className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${currentView === "marketing_stage"
-                      ? "bg-white text-[#059669] shadow-xs border border-slate-200/70 dark:bg-slate-800 dark:text-emerald-400 dark:border-slate-700"
-                      : isDarkMode
-                        ? "text-slate-400 hover:text-white"
-                        : "text-slate-600 hover:text-slate-900"
-                      }`}
-                  >
-                    <TrendingUp className="w-3.5 h-3.5" />
-                    <span>Marketing Stage</span>
-                  </button>
+                  {teamRole !== "sales" && (
+                    <button
+                      type="button"
+                      onClick={() => navigateToView("marketing_stage")}
+                      className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${currentView === "marketing_stage"
+                        ? "bg-white text-[#059669] shadow-xs border border-slate-200/70 dark:bg-slate-800 dark:text-emerald-400 dark:border-slate-700"
+                        : isDarkMode
+                          ? "text-slate-400 hover:text-white"
+                          : "text-slate-600 hover:text-slate-900"
+                        }`}
+                    >
+                      <TrendingUp className="w-3.5 h-3.5" />
+                      <span>Marketing Stage</span>
+                    </button>
+                  )}
 
-                  <button
-                    type="button"
-                    onClick={() => navigateToView("sales_stage")}
-                    className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${currentView === "sales_stage"
-                      ? "bg-white text-[#097391] shadow-xs border border-slate-200/70 dark:bg-slate-800 dark:text-teal-400 dark:border-slate-700"
-                      : isDarkMode
-                        ? "text-slate-400 hover:text-white"
-                        : "text-slate-600 hover:text-slate-900"
-                      }`}
-                  >
-                    <Briefcase className="w-3.5 h-3.5" />
-                    <span>Sales Stage</span>
-                  </button>
+                  {teamRole !== "marketing" && (
+                    <button
+                      type="button"
+                      onClick={() => navigateToView("sales_stage")}
+                      className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${currentView === "sales_stage"
+                        ? "bg-white text-[#097391] shadow-xs border border-slate-200/70 dark:bg-slate-800 dark:text-teal-400 dark:border-slate-700"
+                        : isDarkMode
+                          ? "text-slate-400 hover:text-white"
+                          : "text-slate-600 hover:text-slate-900"
+                        }`}
+                    >
+                      <Briefcase className="w-3.5 h-3.5" />
+                      <span>Sales Stage</span>
+                    </button>
+                  )}
                 </div>
               </div>
             )}
@@ -2940,7 +3033,10 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
         </div>
       )}
 
-      {/* VIEW 3: MARKETING STAGE TRACKING BOARD (Callback | Interest | Pricing) */}
+      {/* VIEW 3: LEAD MANAGEMENT (Unassigned & Assigned Leads Assignment) */}
+      {currentView === "lead_management" && <LeadManagementWorkspace />}
+
+      {/* VIEW 4: MARKETING STAGE TRACKING BOARD (View-only for Admin) */}
       {currentView === "marketing_stage" && (
         <MarketingStageBoard
           boardType="marketing"
@@ -2949,10 +3045,11 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
           companyProfile={companyProfile}
           onEnrich={handleEnrich}
           onPushToCrm={handlePushToCrm}
+          readOnly={true}
         />
       )}
 
-      {/* VIEW 4: SALES STAGE TRACKING BOARD (New Leads | Follow Ups | Warm Up | Conversion) */}
+      {/* VIEW 5: SALES STAGE TRACKING BOARD (View-only for Admin) */}
       {currentView === "sales_stage" && (
         <MarketingStageBoard
           boardType="sales"
@@ -2962,6 +3059,7 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
           onEnrich={handleEnrich}
           onPushToCrm={handlePushToCrm}
           onOpenDeals={() => navigateToView("deals")}
+          readOnly={true}
         />
       )}
 

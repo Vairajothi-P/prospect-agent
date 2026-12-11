@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
 import {
   Sparkles,
   Zap,
@@ -28,7 +29,8 @@ import {
   BookOpen,
   Code,
   Settings,
-  UserCheck
+  UserCheck,
+  X
 } from "lucide-react";
 
 // Integration Brand Logos for Workflow Visual
@@ -169,6 +171,8 @@ const RESEARCH_AVATARS = [
 ];
 
 export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMode = false }) {
+  const router = useRouter();
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [activeWorkflowCard, setActiveWorkflowCard] = useState(0);
   const [selectedOrbitCompanyId, setSelectedOrbitCompanyId] = useState("convin");
   const orbitStageRef = useRef(null);
@@ -354,11 +358,11 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
             {/* Right: Actions */}
             <div className="flex items-center gap-3">
               <button
-                onClick={onLaunchProspectAI}
+                onClick={() => setIsLoginModalOpen(true)}
                 className="rounded-xl bg-[#097391] hover:bg-[#075f78] px-6 py-2.5 text-sm font-bold text-white shadow-lg shadow-[#097391]/25 hover:scale-105 transition-all cursor-pointer flex items-center gap-2 group active:scale-95"
-                title="Launch Prospect AI Platform"
+                title="Login"
               >
-                <span>Launch Prospect AI</span>
+                <span>Login</span>
                 <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
               </button>
             </div>
@@ -1366,6 +1370,114 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
           </div>
         </div>
       </footer>
+
+      {/* Team Selection Modal (Marketing vs Sales -> opens dedicated login page) */}
+      {isLoginModalOpen && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-4"
+          onClick={() => setIsLoginModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl p-6 sm:p-7 text-left relative animate-in fade-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setIsLoginModalOpen(false)}
+              className="absolute top-4 right-4 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+              aria-label="Close login modal"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="mb-5">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f0fdf4] border border-[#bbf7d0] px-2.5 py-0.5 text-[11px] font-bold text-[#15803d]">
+                <Sparkles className="w-3 h-3 text-[#16a34a]" />
+                <span>Workspace Login</span>
+              </span>
+              <h3 className="mt-2.5 text-xl font-black text-[#0f172a]">
+                Select Your Role
+              </h3>
+              <p className="mt-1 text-xs sm:text-sm text-slate-500">
+                Choose Admin, Marketing, or Sales to open your login page.
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsLoginModalOpen(false);
+                  router.push("/login/admin");
+                }}
+                className="w-full flex items-center justify-between gap-4 rounded-xl border border-slate-200 hover:border-slate-900 bg-slate-50/60 hover:bg-slate-100/80 p-4 transition-all cursor-pointer group text-left"
+              >
+                <div className="flex items-center gap-3.5">
+                  <div className="w-10 h-10 rounded-xl bg-slate-900/10 text-slate-900 flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-extrabold text-[#0f172a] transition-colors">
+                      Admin
+                    </p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Continue to Admin Login (Company Profile &amp; Hub)
+                    </p>
+                  </div>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-slate-900 group-hover:translate-x-0.5 transition-all shrink-0" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsLoginModalOpen(false);
+                  router.push("/login/marketing");
+                }}
+                className="w-full flex items-center justify-between gap-4 rounded-xl border border-slate-200 hover:border-[#059669] bg-slate-50/60 hover:bg-[#f0fdf4]/70 p-4 transition-all cursor-pointer group text-left"
+              >
+                <div className="flex items-center gap-3.5">
+                  <div className="w-10 h-10 rounded-xl bg-[#059669]/10 text-[#059669] flex items-center justify-center shrink-0">
+                    <TrendingUp className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-extrabold text-[#0f172a] group-hover:text-[#059669] transition-colors">
+                      Marketing Team
+                    </p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Continue to Marketing Team Login
+                    </p>
+                  </div>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-[#059669] group-hover:translate-x-0.5 transition-all shrink-0" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsLoginModalOpen(false);
+                  router.push("/login/sales");
+                }}
+                className="w-full flex items-center justify-between gap-4 rounded-xl border border-slate-200 hover:border-[#097391] bg-slate-50/60 hover:bg-[#e6f4f1]/60 p-4 transition-all cursor-pointer group text-left"
+              >
+                <div className="flex items-center gap-3.5">
+                  <div className="w-10 h-10 rounded-xl bg-[#097391]/10 text-[#097391] flex items-center justify-center shrink-0">
+                    <Briefcase className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-extrabold text-[#0f172a] group-hover:text-[#097391] transition-colors">
+                      Sales Team
+                    </p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Continue to Sales Team Login
+                    </p>
+                  </div>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-[#097391] group-hover:translate-x-0.5 transition-all shrink-0" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

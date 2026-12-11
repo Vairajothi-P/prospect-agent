@@ -147,7 +147,8 @@ export default function MarketingStageBoard({
   isDarkMode = false,
   onEnrich,
   boardType = "marketing",
-  onOpenDeals
+  onOpenDeals,
+  readOnly = false
 }) {
   const isSalesBoard = boardType === "sales";
   const STAGES = isSalesBoard ? SALES_STAGES : MARKETING_STAGES;
@@ -871,27 +872,35 @@ export default function MarketingStageBoard({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={handleResetFromProspects}
-            className={`h-9 inline-flex items-center gap-1.5 px-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${isDarkMode
-              ? "bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800"
-              : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
-              }`}
-            title="Reload initial prospects into stages"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 text-teal-600 ${loadingLeads ? "animate-spin" : ""}`} />
-            <span>Sync Prospects</span>
-          </button>
+          {readOnly ? (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-600 text-xs font-semibold">
+              View Only (Admin)
+            </span>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={handleResetFromProspects}
+                className={`h-9 inline-flex items-center gap-1.5 px-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${isDarkMode
+                  ? "bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800"
+                  : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                  }`}
+                title="Reload initial prospects into stages"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 text-teal-600 ${loadingLeads ? "animate-spin" : ""}`} />
+                <span>Sync Prospects</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => setShowAddModal(true)}
-            className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-[#097391] hover:bg-[#075f78] text-white text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add Lead</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => setShowAddModal(true)}
+                className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-[#097391] hover:bg-[#075f78] text-white text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Lead</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -957,9 +966,9 @@ export default function MarketingStageBoard({
                     return (
                       <div
                         key={item.id}
-                        draggable
-                        onDragStart={(e) => handleDragStart(e, item.id)}
-                        onDragEnd={handleDragEnd}
+                        draggable={!readOnly}
+                        onDragStart={readOnly ? undefined : (e) => handleDragStart(e, item.id)}
+                        onDragEnd={readOnly ? undefined : handleDragEnd}
                         onClick={() => handleOpenDetails(item)}
                         className={`rounded-xl border p-3.5 transition-all cursor-pointer select-none group ${isDragging ? "opacity-50 scale-[0.98]" : "opacity-100"
                           } ${isDarkMode
@@ -1039,8 +1048,9 @@ export default function MarketingStageBoard({
                               <button
                                 key={s.id}
                                 type="button"
-                                onClick={() => requestStageMove(item.id, s.id)}
-                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md border transition-all cursor-pointer whitespace-nowrap ${isCurrent
+                                disabled={readOnly}
+                                onClick={() => !readOnly && requestStageMove(item.id, s.id)}
+                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md border transition-all whitespace-nowrap ${readOnly ? "cursor-default" : "cursor-pointer"} ${isCurrent
                                   ? s.badgeBg
                                   : isDarkMode
                                     ? "border-slate-800 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
@@ -1084,36 +1094,36 @@ export default function MarketingStageBoard({
 
         const callbackTimeline = isCallbackStage
           ? (() => {
-              const emailEvents = callbackEmailActivities
-                .map((e) => ({
-                  kind: "email",
-                  emailId: e.id,
-                  key: `email_${e.id}`,
-                  direction: e.direction || "sent",
-                  at: e.sentAt,
-                  subject: e.subject || "(No Subject)",
-                  body: e.body || "",
-                  fromEmail: e.fromEmail || "",
-                  toEmail: e.toEmail || "",
-                  isRead: Boolean(e.isRead)
-                }))
-                .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
+            const emailEvents = callbackEmailActivities
+              .map((e) => ({
+                kind: "email",
+                emailId: e.id,
+                key: `email_${e.id}`,
+                direction: e.direction || "sent",
+                at: e.sentAt,
+                subject: e.subject || "(No Subject)",
+                body: e.body || "",
+                fromEmail: e.fromEmail || "",
+                toEmail: e.toEmail || "",
+                isRead: Boolean(e.isRead)
+              }))
+              .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
 
-              if (emailEvents.length > 0 && emailEvents[0].direction !== "received") {
-                return [
-                  {
-                    kind: "waiting",
-                    key: `waiting_${emailEvents[0].emailId || emailEvents[0].at}`,
-                    at: emailEvents[0].at,
-                    toEmail: emailEvents[0].toEmail || selectedItem.email || "Lead",
-                    subject: emailEvents[0].subject
-                  },
-                  ...emailEvents
-                ];
-              }
+            if (emailEvents.length > 0 && emailEvents[0].direction !== "received") {
+              return [
+                {
+                  kind: "waiting",
+                  key: `waiting_${emailEvents[0].emailId || emailEvents[0].at}`,
+                  at: emailEvents[0].at,
+                  toEmail: emailEvents[0].toEmail || selectedItem.email || "Lead",
+                  subject: emailEvents[0].subject
+                },
+                ...emailEvents
+              ];
+            }
 
-              return emailEvents;
-            })()
+            return emailEvents;
+          })()
           : [];
 
         const nonEmailStageHistory = stageHistory.filter((entry) => {
@@ -1124,12 +1134,12 @@ export default function MarketingStageBoard({
         const displayedTimeline = isCallbackStage
           ? callbackTimeline
           : nonEmailStageHistory.map((entry, idx) => ({
-              kind: "stage",
-              key: `stage_${entry.id || entry.at}_${idx}`,
-              stage: entry.stage,
-              at: entry.at,
-              note: entry.note
-            }));
+            kind: "stage",
+            key: `stage_${entry.id || entry.at}_${idx}`,
+            stage: entry.stage,
+            at: entry.at,
+            note: entry.note
+          }));
 
         return (
           <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
@@ -1187,13 +1197,12 @@ export default function MarketingStageBoard({
                         title="Email Reply & 24h Follow-up Notifications"
                       >
                         <Bell
-                          className={`w-4 h-4 ${
-                            noReply24hInfo
-                              ? "text-amber-500"
-                              : unreadReplyCount > 0
-                                ? "text-emerald-600 dark:text-emerald-400"
-                                : "text-slate-500 dark:text-slate-400"
-                          }`}
+                          className={`w-4 h-4 ${noReply24hInfo
+                            ? "text-amber-500"
+                            : unreadReplyCount > 0
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : "text-slate-500 dark:text-slate-400"
+                            }`}
                         />
                         {totalNotifCount > 0 ? (
                           <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center shadow-xs">
@@ -1349,22 +1358,20 @@ export default function MarketingStageBoard({
                                       isRead: true
                                     });
                                   }}
-                                  className={`w-full text-left px-4 py-3 transition-colors cursor-pointer flex items-start gap-2.5 ${
-                                    !reply.isRead
-                                      ? isDarkMode
-                                        ? "bg-emerald-950/30 hover:bg-emerald-950/50"
-                                        : "bg-emerald-50/50 hover:bg-emerald-50/80"
-                                      : isDarkMode
-                                        ? "hover:bg-slate-800/70"
-                                        : "hover:bg-slate-50"
-                                  }`}
+                                  className={`w-full text-left px-4 py-3 transition-colors cursor-pointer flex items-start gap-2.5 ${!reply.isRead
+                                    ? isDarkMode
+                                      ? "bg-emerald-950/30 hover:bg-emerald-950/50"
+                                      : "bg-emerald-50/50 hover:bg-emerald-50/80"
+                                    : isDarkMode
+                                      ? "hover:bg-slate-800/70"
+                                      : "hover:bg-slate-50"
+                                    }`}
                                 >
                                   <span
-                                    className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${
-                                      !reply.isRead
-                                        ? "bg-emerald-500"
-                                        : "bg-slate-300 dark:bg-slate-600"
-                                    }`}
+                                    className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${!reply.isRead
+                                      ? "bg-emerald-500"
+                                      : "bg-slate-300 dark:bg-slate-600"
+                                      }`}
                                   />
                                   <div className="flex-1 min-w-0">
                                     <div className="flex items-center justify-between gap-2">
@@ -1482,21 +1489,19 @@ export default function MarketingStageBoard({
 
               {/* Middle Split: Single column on New Leads | Two-column with Stage History on Callback, Interest & Pricing */}
               <div
-                className={`flex-1 grid min-h-0 overflow-hidden ${
-                  isNewLeadsStage
-                    ? "grid-cols-1"
-                    : "grid-cols-1 md:grid-cols-[310px_1fr] md:grid-rows-[minmax(0,1fr)]"
-                }`}
+                className={`flex-1 grid min-h-0 overflow-hidden ${isNewLeadsStage
+                  ? "grid-cols-1"
+                  : "grid-cols-1 md:grid-cols-[310px_1fr] md:grid-rows-[minmax(0,1fr)]"
+                  }`}
               >
                 {/* Left Column: GENERAL INFORMATION */}
                 <div
-                  className={`p-5 overflow-y-auto flex flex-col gap-4 ${
-                    isNewLeadsStage
-                      ? ""
-                      : isDarkMode
-                        ? "border-b md:border-b-0 md:border-r border-slate-800"
-                        : "border-b md:border-b-0 md:border-r border-slate-200/80"
-                  }`}
+                  className={`p-5 overflow-y-auto flex flex-col gap-4 ${isNewLeadsStage
+                    ? ""
+                    : isDarkMode
+                      ? "border-b md:border-b-0 md:border-r border-slate-800"
+                      : "border-b md:border-b-0 md:border-r border-slate-200/80"
+                    }`}
                 >
                   <div className="flex items-center justify-between">
                     <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -1797,13 +1802,12 @@ export default function MarketingStageBoard({
 
                       {isCallbackStage && replySyncStatus && (
                         <div
-                          className={`mb-4 px-3 py-2 rounded-xl border text-[11px] font-medium flex items-center justify-between gap-2 ${
-                            replySyncStatus.type === "success"
-                              ? "border-emerald-200 bg-emerald-50/80 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
-                              : replySyncStatus.type === "error"
-                                ? "border-red-200 bg-red-50/80 text-red-600 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300"
-                                : "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300"
-                          }`}
+                          className={`mb-4 px-3 py-2 rounded-xl border text-[11px] font-medium flex items-center justify-between gap-2 ${replySyncStatus.type === "success"
+                            ? "border-emerald-200 bg-emerald-50/80 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                            : replySyncStatus.type === "error"
+                              ? "border-red-200 bg-red-50/80 text-red-600 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300"
+                              : "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300"
+                            }`}
                         >
                           <span>{replySyncStatus.text}</span>
                           <button
@@ -1914,25 +1918,23 @@ export default function MarketingStageBoard({
                                     }
                                     setSelectedActivity(entry);
                                   }}
-                                  className={`group flex-1 min-w-0 text-left rounded-xl border px-4 py-3.5 transition-all cursor-pointer ${
-                                    isLast ? "mb-1" : "mb-3.5"
-                                  } ${isDarkMode
-                                    ? "bg-slate-900/90 border-slate-800 hover:border-teal-700/80 hover:bg-slate-800/70"
-                                    : "bg-white border-slate-200/80 shadow-xs hover:shadow-sm hover:border-[#097391]/40"
+                                  className={`group flex-1 min-w-0 text-left rounded-xl border px-4 py-3.5 transition-all cursor-pointer ${isLast ? "mb-1" : "mb-3.5"
+                                    } ${isDarkMode
+                                      ? "bg-slate-900/90 border-slate-800 hover:border-teal-700/80 hover:bg-slate-800/70"
+                                      : "bg-white border-slate-200/80 shadow-xs hover:shadow-sm hover:border-[#097391]/40"
                                     }`}
                                 >
                                   <div className="flex items-center justify-between gap-3">
                                     <div className="flex items-center gap-2 min-w-0">
                                       <span
-                                        className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${
-                                          isWaiting
-                                            ? "bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-300"
-                                            : isEmail
-                                              ? isReceived
-                                                ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300"
-                                                : "bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300"
-                                              : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                                        }`}
+                                        className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${isWaiting
+                                          ? "bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-300"
+                                          : isEmail
+                                            ? isReceived
+                                              ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                              : "bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300"
+                                            : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                          }`}
                                       >
                                         {isWaiting ? (
                                           <Clock className="w-3.5 h-3.5" />
@@ -1968,9 +1970,8 @@ export default function MarketingStageBoard({
                                   </div>
 
                                   <div
-                                    className={`mt-2.5 pt-2 border-t flex items-center justify-between gap-3 ${
-                                      isDarkMode ? "border-slate-800/80" : "border-slate-100"
-                                    }`}
+                                    className={`mt-2.5 pt-2 border-t flex items-center justify-between gap-3 ${isDarkMode ? "border-slate-800/80" : "border-slate-100"
+                                      }`}
                                   >
                                     <span className="text-xs font-medium text-slate-600 dark:text-slate-300 truncate">
                                       {cardHeadline}
@@ -2023,8 +2024,9 @@ export default function MarketingStageBoard({
                         <React.Fragment key={s.id}>
                           <button
                             type="button"
-                            onClick={() => requestStageMove(selectedItem.id, s.id)}
-                            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${active
+                            disabled={readOnly}
+                            onClick={() => !readOnly && requestStageMove(selectedItem.id, s.id)}
+                            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-medium transition-all ${readOnly ? "cursor-default" : "cursor-pointer"} ${active
                               ? "bg-gradient-to-r from-[#097391] to-[#0d9488] text-white shadow-sm"
                               : isDarkMode
                                 ? "bg-slate-800 border border-slate-700 text-slate-300 hover:text-white hover:border-slate-600"
@@ -2052,7 +2054,7 @@ export default function MarketingStageBoard({
                     })}
                   </div>
 
-                  {(selectedItem.stage === "pricing" || selectedItem.stage === "sales_conversion") && (
+                  {!readOnly && (selectedItem.stage === "pricing" || selectedItem.stage === "sales_conversion") && (
                     <div className="flex items-center gap-2 ml-auto shrink-0">
                       <button
                         type="button"
