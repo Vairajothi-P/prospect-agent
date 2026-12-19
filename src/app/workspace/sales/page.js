@@ -1,7 +1,45 @@
 "use client";
 
-import TeamCrmWorkspace from "@/components/TeamCrmWorkspace";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 
-export default function SalesWorkspacePage() {
-  return <TeamCrmWorkspace team="sales" />;
+export default function SalesWorkspaceRedirect() {
+  const router = useRouter();
+
+  useEffect(() => {
+    let active = true;
+    const redirect = async () => {
+      try {
+        const res = await fetch("/api/v1/team/auth?scope=team", { cache: "no-store" });
+        const data = await res.json();
+        if (!active) return;
+        if (data.authenticated && data.user) {
+          if (data.user.role === "sales_admin" || data.user.role === "admin") {
+            router.replace("/workspace/sales/admin");
+          } else if (data.user.role === "sales_member") {
+            router.replace("/workspace/sales/member");
+          } else {
+            router.replace(data.redirectTo || "/login");
+          }
+          return;
+        }
+      } catch {
+        // Fallback to login below
+      }
+      if (active) router.replace("/login/sales");
+    };
+    redirect();
+    return () => {
+      active = false;
+    };
+  }, [router]);
+
+  return (
+    <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center">
+      <div className="flex flex-col items-center gap-3">
+        <div className="w-8 h-8 rounded-full border-2 border-[#097391]/20 border-t-[#097391] animate-spin" />
+        <p className="text-xs font-semibold text-slate-500">Loading workspace...</p>
+      </div>
+    </div>
+  );
 }

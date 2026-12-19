@@ -57,11 +57,13 @@ export function getRedirectForRole(role) {
     case ROLES.ADMIN:
       return "/admin-panel";
     case ROLES.MARKETING_ADMIN:
+      return "/workspace/marketing/admin";
     case ROLES.MARKETING_MEMBER:
-      return "/workspace/marketing";
+      return "/workspace/marketing/member";
     case ROLES.SALES_ADMIN:
+      return "/workspace/sales/admin";
     case ROLES.SALES_MEMBER:
-      return "/workspace/sales";
+      return "/workspace/sales/member";
     default:
       return "/";
   }
