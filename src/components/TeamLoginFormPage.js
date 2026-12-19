@@ -17,20 +17,30 @@ import {
 } from "lucide-react";
 
 const ROLE_META = {
+  super_admin: {
+    title: "Super Admin Login",
+    subtitle: "Enter your Super Admin email and password to open Monitoring & Governance.",
+    placeholder: "superadmin@company.com",
+    buttonText: "Sign In as Super Admin",
+    redirectTo: "/super-admin",
+    iconBg: "bg-indigo-600/10 text-indigo-600",
+    buttonClass: "bg-indigo-600 hover:bg-indigo-700 shadow-indigo-600/20",
+    Icon: Lock
+  },
   admin: {
     title: "Admin Login",
-    subtitle: "Enter your Admin email and password to open Company Profile.",
-    placeholder: "admin@pibitech.com",
+    subtitle: "Enter your Admin email and password to open Admin Workspace.",
+    placeholder: "admin@company.com",
     buttonText: "Sign In as Admin",
-    redirectTo: "/company-profile",
+    redirectTo: "/admin-panel",
     iconBg: "bg-slate-900/10 text-slate-900",
     buttonClass: "bg-[#0f172a] hover:bg-slate-800 shadow-slate-900/20",
     Icon: ShieldCheck
   },
   marketing: {
     title: "Marketing Team Login",
-    subtitle: "Enter your Marketing email and password to open Marketing CRM.",
-    placeholder: "marketing@pibitech.com",
+    subtitle: "Enter your Marketing Admin or Member credentials to open Marketing CRM.",
+    placeholder: "marketing.admin@company.com",
     buttonText: "Sign In to Marketing",
     redirectTo: "/workspace/marketing",
     iconBg: "bg-[#059669]/10 text-[#059669]",
@@ -39,8 +49,8 @@ const ROLE_META = {
   },
   sales: {
     title: "Sales Team Login",
-    subtitle: "Enter your Sales email and password to open Sales CRM.",
-    placeholder: "sales@pibitech.com",
+    subtitle: "Enter your Sales Admin or Member credentials to open Sales CRM.",
+    placeholder: "sales.admin@company.com",
     buttonText: "Sign In to Sales",
     redirectTo: "/workspace/sales",
     iconBg: "bg-[#097391]/10 text-[#097391]",
@@ -85,9 +95,9 @@ export default function TeamLoginFormPage({ team = "marketing" }) {
       }
 
       if (typeof window !== "undefined") {
-        window.sessionStorage.setItem("pibi_team_role", roleKey);
+        window.sessionStorage.setItem("pibi_team_role", data.user?.role || roleKey);
       }
-      router.push(meta.redirectTo);
+      router.push(data.redirectTo || meta.redirectTo);
     } catch {
       setError("Unable to verify credentials. Please try again.");
       setSubmitting(false);

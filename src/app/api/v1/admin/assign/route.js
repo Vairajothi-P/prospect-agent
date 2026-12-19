@@ -4,6 +4,8 @@ import { getDb } from "@/db/index";
 import { marketingStageHistory, marketingStageLeads, prospects } from "@/db/schema";
 import { ensureDatabaseSeeded } from "@/db/seed";
 import { ProspectService } from "@/lib/services/prospectService";
+import { ROLES, getSessionUser } from "@/lib/rbac";
+import { logAuditEvent } from "@/lib/audit";
 
 const MARKETING_STAGES = new Set(["new_leads", "callback", "interest", "pricing"]);
 const SALES_STAGES = new Set([
@@ -104,6 +106,13 @@ export async function GET() {
 export async function POST(request) {
   try {
     await ensureDatabaseSeeded();
+    const currentUser = await getSessionUser();
+    if (currentUser && currentUser.role !== ROLES.ADMIN) {
+      return NextResponse.json(
+        { success: false, error: "Only Admin can assign or remove prospects." },
+        { status: 403 }
+      );
+    }
     const db = getDb();
     const body = await request.json().catch(() => ({}));
 
@@ -116,6 +125,7 @@ export async function POST(request) {
     const target = body.target; // "marketing" | "sales" | "both"
     const action = body.action || "assign"; // "assign" | "unassign" | "switch" | "remove"
     const exclusive = Boolean(body.exclusive) || action === "switch";
+    const assignedTo = body.assignedTo ? String(body.assignedTo).trim() : null;
 
     if (prospectIds.length === 0) {
       return NextResponse.json(
@@ -189,10 +199,21 @@ export async function POST(request) {
         isUnlocked: Boolean(p.isUnlocked),
         icpScore: Number(p.deliverabilityScore) || 90,
         stage: targetStage,
+        assignedTeam: board,
+        assignedTo: assignedTo || null,
         note: p.intentSignal || `Assigned to ${board === "sales" ? "Sales" : "Marketing"} by Admin`,
         quoteAmount: "",
         callbackAt: ""
       });
+
+      await db
+        .update(prospects)
+        .set({
+          assignedTeam: board,
+          assignedTo: assignedTo || null,
+          updatedAt: new Date()
+        })
+        .where(eq(prospects.id, p.id));
 
       await db.insert(marketingStageHistory).values({
         leadId: newId,
@@ -238,6 +259,19 @@ export async function POST(request) {
       db.select().from(prospects).orderBy(desc(prospects.deliverabilityScore), prospects.fullName),
       db.select().from(marketingStageLeads)
     ]);
+
+    if (currentUser) {
+      const isBulkRemove = action === "remove" && prospectIds.length >= 3;
+      await logAuditEvent({
+        user: currentUser,
+        action: isBulkRemove ? "bulk_remove" : action === "remove" ? "lead_remove" : "assign_team",
+        entity: "lead",
+        entityId: prospectIds.join(","),
+        newValue: { action, target, count: prospectIds.length },
+        request,
+        isSuspicious: isBulkRemove
+      });
+    }
 
     return NextResponse.json({
       success: true,

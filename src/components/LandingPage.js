@@ -358,6 +358,14 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
             {/* Right: Actions */}
             <div className="flex items-center gap-3">
               <button
+                type="button"
+                onClick={() => router.push("/sign-in")}
+                className="rounded-xl border border-[#097391]/30 bg-white hover:bg-teal-50/70 px-5 py-2.5 text-sm font-bold text-[#097391] shadow-2xs transition-all cursor-pointer active:scale-95"
+                title="Sign in"
+              >
+                Sign in
+              </button>
+              <button
                 onClick={() => setIsLoginModalOpen(true)}
                 className="rounded-xl bg-[#097391] hover:bg-[#075f78] px-6 py-2.5 text-sm font-bold text-white shadow-lg shadow-[#097391]/25 hover:scale-105 transition-all cursor-pointer flex items-center gap-2 group active:scale-95"
                 title="Login"
@@ -1399,11 +1407,34 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
                 Select Your Role
               </h3>
               <p className="mt-1 text-xs sm:text-sm text-slate-500">
-                Choose Admin, Marketing, or Sales to open your login page.
+                Choose Super Admin, Admin, Marketing, or Sales to open your login page.
               </p>
             </div>
 
             <div className="space-y-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsLoginModalOpen(false);
+                  router.push("/login/super-admin");
+                }}
+                className="w-full flex items-center justify-between gap-4 rounded-xl border border-slate-200 hover:border-indigo-600 bg-slate-50/60 hover:bg-indigo-50/70 p-4 transition-all cursor-pointer group text-left"
+              >
+                <div className="flex items-center gap-3.5">
+                  <div className="w-10 h-10 rounded-xl bg-indigo-600/10 text-indigo-600 flex items-center justify-center shrink-0">
+                    <Lock className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-extrabold text-[#0f172a] group-hover:text-indigo-600 transition-colors">
+                      Super Admin
+                    </p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Monitoring, Audit Logs &amp; Admin Management
+                    </p>
+                  </div>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-indigo-600 group-hover:translate-x-0.5 transition-all shrink-0" />
+              </button>
               <button
                 type="button"
                 onClick={() => {

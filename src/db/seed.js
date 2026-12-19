@@ -104,15 +104,80 @@ async function runSeed() {
       email text NOT NULL UNIQUE,
       password_hash text NOT NULL,
       name text NOT NULL DEFAULT 'Admin Kumar',
+      role text NOT NULL DEFAULT 'admin',
+      team text,
+      created_by text,
+      is_active boolean NOT NULL DEFAULT true,
       created_at timestamptz NOT NULL DEFAULT now(),
       updated_at timestamptz NOT NULL DEFAULT now()
     )
   `);
+  await db.execute(sql`ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'admin'`);
+  await db.execute(sql`ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS team text`);
+  await db.execute(sql`ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS created_by text`);
+  await db.execute(sql`ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT true`);
+
   await db.execute(sql`
     CREATE TABLE IF NOT EXISTS admin_sessions (
       token text PRIMARY KEY,
       admin_user_id text NOT NULL REFERENCES admin_users(id) ON DELETE CASCADE,
+      role text NOT NULL DEFAULT 'admin',
+      team text,
       expires_at timestamptz NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )
+  `);
+  await db.execute(sql`ALTER TABLE admin_sessions ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'admin'`);
+  await db.execute(sql`ALTER TABLE admin_sessions ADD COLUMN IF NOT EXISTS team text`);
+
+  await db.execute(sql`ALTER TABLE prospects ADD COLUMN IF NOT EXISTS assigned_team text`);
+  await db.execute(sql`ALTER TABLE prospects ADD COLUMN IF NOT EXISTS assigned_to text`);
+
+  await db.execute(sql`ALTER TABLE marketing_stage_leads ADD COLUMN IF NOT EXISTS assigned_team text`);
+  await db.execute(sql`ALTER TABLE marketing_stage_leads ADD COLUMN IF NOT EXISTS assigned_to text`);
+  await db.execute(sql`ALTER TABLE marketing_stage_leads ADD COLUMN IF NOT EXISTS handoff_status text NOT NULL DEFAULT 'none'`);
+  await db.execute(sql`ALTER TABLE marketing_stage_leads ADD COLUMN IF NOT EXISTS handoff_requested_by text`);
+  await db.execute(sql`ALTER TABLE marketing_stage_leads ADD COLUMN IF NOT EXISTS handoff_note text NOT NULL DEFAULT ''`);
+
+  await db.execute(sql`
+    UPDATE marketing_stage_leads
+    SET assigned_team = CASE
+      WHEN stage IN ('sales_new_leads', 'sales_follow_ups', 'sales_warm_up', 'sales_conversion', 'deals_won', 'sales_lost') THEN 'sales'
+      ELSE 'marketing'
+    END
+    WHERE assigned_team IS NULL
+  `);
+
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id serial PRIMARY KEY,
+      user_id text NOT NULL,
+      user_email text NOT NULL DEFAULT '',
+      user_name text NOT NULL DEFAULT '',
+      role text NOT NULL DEFAULT 'admin',
+      action text NOT NULL,
+      entity text NOT NULL DEFAULT 'lead',
+      entity_id text NOT NULL DEFAULT '',
+      old_value jsonb,
+      new_value jsonb,
+      ip text NOT NULL DEFAULT '',
+      is_suspicious boolean NOT NULL DEFAULT false,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )
+  `);
+
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS lead_assignment_history (
+      id serial PRIMARY KEY,
+      lead_id text NOT NULL DEFAULT '',
+      prospect_id text NOT NULL DEFAULT '',
+      assigned_by text NOT NULL DEFAULT '',
+      assigned_by_name text NOT NULL DEFAULT '',
+      from_team text,
+      from_user text,
+      to_team text,
+      to_user text,
+      note text NOT NULL DEFAULT '',
       created_at timestamptz NOT NULL DEFAULT now()
     )
   `);
@@ -317,25 +382,73 @@ async function runSeed() {
     }
   }
 
-  // 5. Default Admin User (for /admin-panel DB authentication)
-  const [{ count: adminUserCount }] = await db
-    .select({ count: sql`count(*)::int` })
-    .from(adminUsers);
+  // 5. Default Hierarchy Users (Super Admin, Admin, Team Admins, Team Members)
+  const hashPw = (pw) => crypto.createHash("sha256").update(pw).digest("hex");
+  const defaultHierarchyUsers = [
+    {
+      id: "super_admin_1",
+      email: "superadmin@company.com",
+      passwordHash: hashPw("super123"),
+      name: "Super Admin",
+      role: "super_admin",
+      team: null,
+      createdBy: null,
+      isActive: true
+    },
+    {
+      id: "admin_1",
+      email: "admin@company.com",
+      passwordHash: hashPw("admin123"),
+      name: "Admin Kumar",
+      role: "admin",
+      team: null,
+      createdBy: "super_admin_1",
+      isActive: true
+    },
+    {
+      id: "mkt_admin_1",
+      email: "marketing.admin@company.com",
+      passwordHash: hashPw("mktadmin123"),
+      name: "Priya (Marketing Admin)",
+      role: "marketing_admin",
+      team: "marketing",
+      createdBy: "admin_1",
+      isActive: true
+    },
+    {
+      id: "mkt_member_1",
+      email: "marketing.member@company.com",
+      passwordHash: hashPw("mktmember123"),
+      name: "Karthik (Marketing)",
+      role: "marketing_member",
+      team: "marketing",
+      createdBy: "mkt_admin_1",
+      isActive: true
+    },
+    {
+      id: "sales_admin_1",
+      email: "sales.admin@company.com",
+      passwordHash: hashPw("salesadmin123"),
+      name: "Arjun (Sales Admin)",
+      role: "sales_admin",
+      team: "sales",
+      createdBy: "admin_1",
+      isActive: true
+    },
+    {
+      id: "sales_member_1",
+      email: "sales.member@company.com",
+      passwordHash: hashPw("salesmember123"),
+      name: "Divya (Sales)",
+      role: "sales_member",
+      team: "sales",
+      createdBy: "sales_admin_1",
+      isActive: true
+    }
+  ];
 
-  if (Number(adminUserCount) === 0) {
-    const defaultPasswordHash = crypto
-      .createHash("sha256")
-      .update("admin123")
-      .digest("hex");
-    await db
-      .insert(adminUsers)
-      .values({
-        id: "admin_1",
-        email: "admin@company.com",
-        passwordHash: defaultPasswordHash,
-        name: "Admin Kumar"
-      })
-      .onConflictDoNothing();
+  for (const u of defaultHierarchyUsers) {
+    await db.insert(adminUsers).values(u).onConflictDoNothing();
   }
 
   // 6. Default Admin Settings

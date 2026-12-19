@@ -82,6 +82,10 @@ export const prospects = pgTable("prospects", {
   syncedLeadId: text("synced_lead_id"),
   syncedAt: timestamp("synced_at", { withTimezone: true }),
 
+  // Role-based assignment
+  assignedTeam: text("assigned_team"),
+  assignedTo: text("assigned_to"),
+
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
 });
@@ -147,6 +151,11 @@ export const marketingStageLeads = pgTable("marketing_stage_leads", {
   note: text("note").notNull().default(""),
   quoteAmount: text("quote_amount").notNull().default(""),
   callbackAt: text("callback_at").notNull().default(""),
+  assignedTeam: text("assigned_team"),
+  assignedTo: text("assigned_to"),
+  handoffStatus: text("handoff_status").notNull().default("none"), // none | requested | approved | rejected
+  handoffRequestedBy: text("handoff_requested_by"),
+  handoffNote: text("handoff_note").notNull().default(""),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
 });
@@ -180,23 +189,61 @@ export const emailLogs = pgTable("email_logs", {
   sentAt: timestamp("sent_at", { withTimezone: true }).defaultNow().notNull()
 });
 
-// 9. Admin Panel Users
+// 9. Users (Super Admin, Admin, Team Admins, Team Members)
 export const adminUsers = pgTable("admin_users", {
   id: text("id").primaryKey(),
   email: text("email").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
   name: text("name").notNull().default("Admin Kumar"),
+  role: text("role").notNull().default("admin"), // super_admin | admin | marketing_admin | marketing_member | sales_admin | sales_member
+  team: text("team"), // marketing | sales | null
+  createdBy: text("created_by"),
+  isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
 });
 
-// 10. Admin Panel DB Sessions
+// 10. DB Sessions (stores role & team)
 export const adminSessions = pgTable("admin_sessions", {
   token: text("token").primaryKey(),
   adminUserId: text("admin_user_id")
     .notNull()
     .references(() => adminUsers.id, { onDelete: "cascade" }),
+  role: text("role").notNull().default("admin"),
+  team: text("team"),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+});
+
+// 14. Audit Logs (Super Admin & Admin monitoring)
+export const auditLogs = pgTable("audit_logs", {
+  id: serial("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  userEmail: text("user_email").notNull().default(""),
+  userName: text("user_name").notNull().default(""),
+  role: text("role").notNull().default("admin"),
+  action: text("action").notNull(),
+  entity: text("entity").notNull().default("lead"),
+  entityId: text("entity_id").notNull().default(""),
+  oldValue: jsonb("old_value"),
+  newValue: jsonb("new_value"),
+  ip: text("ip").notNull().default(""),
+  isSuspicious: boolean("is_suspicious").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+});
+
+// 15. Lead Assignment History
+export const leadAssignmentHistory = pgTable("lead_assignment_history", {
+  id: serial("id").primaryKey(),
+  leadId: text("lead_id").notNull().default(""),
+  prospectId: text("prospect_id").notNull().default(""),
+  assignedBy: text("assigned_by").notNull().default(""),
+  assignedByName: text("assigned_by_name").notNull().default(""),
+  fromTeam: text("from_team"),
+  fromUser: text("from_user"),
+  toTeam: text("to_team"),
+  toUser: text("to_user"),
+  note: text("note").notNull().default(""),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
 });
 

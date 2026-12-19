@@ -4,23 +4,30 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   BarChart3,
   Briefcase,
+  Building2,
+  Compass,
   FileText,
+  GitBranch,
   Handshake,
   LogOut,
   Mail,
   Megaphone,
-  Settings
+  Settings,
+  Users
 } from "lucide-react";
 import { mapApiItemsToLeads } from "./admin-panel/constants";
 import AdminLogin from "./admin-panel/AdminLogin";
 import AnalyticsSection from "./admin-panel/AnalyticsSection";
+import WorkflowSection from "./admin-panel/WorkflowSection";
 import SearchFilterBar from "./admin-panel/SearchFilterBar";
 import LeadManagementSection from "./admin-panel/LeadManagementSection";
 import StageLeadsSection from "./admin-panel/StageLeadsSection";
 import DealClosuresSection from "./admin-panel/DealClosuresSection";
+import TeamAdminsSection from "./admin-panel/TeamAdminsSection";
 import EmailDraftsSection from "./admin-panel/EmailDraftsSection";
 import SettingsSection from "./admin-panel/SettingsSection";
 import SwitchStageModal from "./admin-panel/SwitchStageModal";
+import ProspectingHubDashboard from "./ProspectingHubDashboard";
 
 export default function AdminPanelView() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -292,7 +299,7 @@ export default function AdminPanelView() {
     }
   };
 
-  const handleAssignStage = async (leadId, nextStage) => {
+  const handleAssignStage = async (leadId, nextStage, assignedTo = null) => {
     setLeads((prev) =>
       prev.map((lead) =>
         lead.id === leadId ? { ...lead, stage: nextStage, convertedFrom: null } : lead
@@ -303,14 +310,15 @@ export default function AdminPanelView() {
         prospectId: leadId,
         target: nextStage,
         action: "assign",
-        exclusive: true
+        exclusive: true,
+        ...(assignedTo ? { assignedTo } : {})
       });
     } catch (err) {
       console.error("Failed to assign lead stage:", err);
     }
   };
 
-  const handleSwitchStage = async (leadId) => {
+  const handleSwitchStage = async (leadId, assignedTo = null) => {
     const currentLead = leads.find((l) => l.id === leadId);
     if (!currentLead) return;
     const nextStage =
@@ -334,7 +342,8 @@ export default function AdminPanelView() {
         prospectId: leadId,
         target: nextStage,
         action: "switch",
-        exclusive: true
+        exclusive: true,
+        ...(assignedTo ? { assignedTo } : {})
       });
     } catch (err) {
       console.error("Failed to switch lead stage:", err);
@@ -491,10 +500,14 @@ export default function AdminPanelView() {
 
   const navItems = [
     { id: "analytics", label: "Analytics", icon: BarChart3 },
+    { id: "workflow", label: "Workflow", icon: GitBranch },
+    { id: "company_profile", label: "Company Profile", icon: Building2 },
+    { id: "prospect_hub", label: "Prospect Hub", icon: Compass },
     { id: "all_leads", label: "Lead Management", icon: FileText },
     { id: "marketing", label: "Marketing Stage", icon: Megaphone },
     { id: "sales", label: "Sales Stage", icon: Briefcase },
     { id: "deals", label: "Deal Closures", icon: Handshake },
+    { id: "team_admins", label: "Team Admins", icon: Users },
     { id: "email_drafts", label: "Email Drafts", icon: Mail },
     { id: "settings", label: "Settings", icon: Settings }
   ];
@@ -533,18 +546,21 @@ export default function AdminPanelView() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveNav(item.id)}
-                  className={`w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium transition-all cursor-pointer ${
-                    isActive
-                      ? "bg-gradient-to-r from-[#097391] to-[#0d9488] text-white shadow-xs font-semibold"
-                      : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900"
-                  }`}
+                  onClick={() => {
+                    setActiveNav(item.id);
+                    if (item.id === "analytics" || item.id === "all_leads") {
+                      fetchLiveLeads();
+                    }
+                  }}
+                  className={`w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium transition-all cursor-pointer ${isActive
+                    ? "bg-gradient-to-r from-[#097391] to-[#0d9488] text-white shadow-xs font-semibold"
+                    : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900"
+                    }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
                     <Icon
-                      className={`w-4 h-4 shrink-0 ${
-                        isActive ? "text-white" : "text-slate-400"
-                      }`}
+                      className={`w-4 h-4 shrink-0 ${isActive ? "text-white" : "text-slate-400"
+                        }`}
                     />
                     <span className="truncate">{item.label}</span>
                   </span>
@@ -579,9 +595,38 @@ export default function AdminPanelView() {
       </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 min-w-0 h-full overflow-y-auto p-6 lg:p-8">
+      <main className={`flex-1 min-w-0 h-full ${activeNav === "prospect_hub" ? "overflow-hidden" : "overflow-y-auto p-6 lg:p-8"}`}>
         {activeNav === "analytics" && (
           <AnalyticsSection counts={counts} analyticsData={analyticsData} />
+        )}
+
+        {activeNav === "workflow" && (
+          <WorkflowSection
+            counts={counts}
+            onNavigate={(navId) => {
+              setActiveNav(navId);
+              if (navId === "analytics" || navId === "all_leads") {
+                fetchLiveLeads();
+              }
+            }}
+          />
+        )}
+
+        {activeNav === "company_profile" && (
+          <div className="-m-6 lg:-m-8">
+            <ProspectingHubDashboard
+              key="company_onboarding"
+              initialView="company_onboarding"
+              embedded
+              onNavigateSection={setActiveNav}
+            />
+          </div>
+        )}
+
+        {activeNav === "prospect_hub" && (
+          <div className="h-full">
+            <ProspectingHubDashboard key="prospect_hub" initialView="prospect_hub" embedded />
+          </div>
         )}
 
         {activeNav === "all_leads" && (
@@ -632,6 +677,8 @@ export default function AdminPanelView() {
           />
         )}
 
+        {activeNav === "team_admins" && <TeamAdminsSection />}
+
         {activeNav === "email_drafts" && (
           <EmailDraftsSection
             draftForm={draftForm}
@@ -667,9 +714,9 @@ export default function AdminPanelView() {
           setSwitchModalLead(null);
           handleUnassignLead(leadId);
         }}
-        onSwitchStage={(leadId) => {
+        onSwitchStage={(leadId, assignedTo) => {
           setSwitchModalLead(null);
-          handleSwitchStage(leadId);
+          handleSwitchStage(leadId, assignedTo);
         }}
       />
     </div>

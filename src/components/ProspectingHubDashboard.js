@@ -46,7 +46,8 @@ import {
   Globe,
   Info,
   ChevronDown,
-  Award
+  Award,
+  ShieldCheck
 } from "lucide-react";
 import LandingPage from "./LandingPage";
 import MarketingStageBoard from "./MarketingStageBoard";
@@ -74,7 +75,7 @@ function PiBiLogo({ className = "h-7 w-auto", ...props }) {
   );
 }
 
-export default function ProspectingHubDashboard({ initialView = "landing" }) {
+export default function ProspectingHubDashboard({ initialView = "landing", embedded = false, onNavigateSection = null }) {
   // Main view state: "landing" | "company_onboarding" (/company-profile) | "prospect_hub" (/prospect-hub, /crm) | "marketing_stage" (/marketing-stage) | "sales_stage" (/sales-stage) | "deals" (/deals)
   const [currentView, setCurrentView] = useState(initialView);
   const [teamRole, setTeamRole] = useState(null); // "marketing" | "sales" | null
@@ -167,12 +168,12 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
                 : initialView === "lead_management"
                   ? "/lead-management"
                   : initialView === "marketing_stage"
-                  ? "/marketing-stage"
-                  : initialView === "sales_stage"
-                    ? "/sales-stage"
-                    : initialView === "deals"
-                      ? "/deals"
-                      : "/";
+                    ? "/marketing-stage"
+                    : initialView === "sales_stage"
+                      ? "/sales-stage"
+                      : initialView === "deals"
+                        ? "/deals"
+                        : "/";
           if (target !== "/" && window.location.pathname !== target) {
             window.history.replaceState(null, "", target);
           }
@@ -422,6 +423,51 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
 
   // Waterfall Audit State
   const [enrichingId, setEnrichingId] = useState(null);
+  const [selectedProspectIds, setSelectedProspectIds] = useState([]);
+  const [selectedProspectDetail, setSelectedProspectDetail] = useState(null);
+  const [bulkActionLoading, setBulkActionLoading] = useState(false);
+  const [toastNotification, setToastNotification] = useState(null);
+
+  const showNotification = (message, type = "success") => {
+    setToastNotification({ message, type });
+    setTimeout(() => setToastNotification(null), 3500);
+  };
+
+  const handleBulkLeadAction = async (action, target = null) => {
+    if (selectedProspectIds.length === 0) {
+      showNotification("Select at least one prospect row first.", "error");
+      return;
+    }
+    setBulkActionLoading(true);
+    try {
+      const res = await fetch("/api/v1/admin/assign", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prospectIds: selectedProspectIds,
+          action,
+          ...(target ? { target } : {})
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showNotification(data.error || "Action failed.", "error");
+        return;
+      }
+      const count = selectedProspectIds.length;
+      setSelectedProspectIds([]);
+      if (action === "remove") {
+        showNotification(`Removed ${count} prospect(s) from stages.`);
+      } else {
+        showNotification(`Assigned ${count} prospect(s) to ${target}.`);
+      }
+      await fetchProspects();
+    } catch {
+      showNotification("Network error while updating leads.", "error");
+    } finally {
+      setBulkActionLoading(false);
+    }
+  };
   const [waterfallAuditModal, setWaterfallAuditModal] = useState(null);
 
   // CRM Push State
@@ -674,8 +720,44 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
   };
 
   const [validationPopup, setValidationPopup] = useState(null); // { fields: string[] } | null
+  const [activatedSnapshot, setActivatedSnapshot] = useState(null);
 
-  // Submit Company Profile and transition to Prospect AI Hub
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const saved = window.localStorage.getItem("pibi_activated_company_snapshot");
+    if (saved) setActivatedSnapshot(saved);
+  }, []);
+
+  const buildConfigSnapshot = (profile, prodIds, prods) =>
+    JSON.stringify({
+      name: String(profile?.name || "").trim(),
+      website: String(profile?.website || "").trim(),
+      description: String(profile?.description || "").trim(),
+      targetIndustries: [...(profile?.targetIndustries || [])].sort(),
+      targetLocations: [...(profile?.targetLocations || [])].sort(),
+      targetCustomerTypes: [...(profile?.targetCustomerTypes || [])].sort(),
+      activeProductIds: [...(prodIds || [])].sort(),
+      products: [...(prods || [])]
+        .sort((a, b) => String(a.id).localeCompare(String(b.id)))
+        .map((p) => ({
+          id: p.id,
+          name: p.name,
+          category: p.category,
+          description: p.description,
+          targetIndustries: [...(p.targetIndustries || [])].sort(),
+          targetRoles: [...(p.targetRoles || [])].sort()
+        }))
+    });
+
+  const currentConfigSnapshot = buildConfigSnapshot(companyProfile, activeProductIds, products);
+
+  const activationState = !activatedSnapshot
+    ? "initial"
+    : activatedSnapshot === currentConfigSnapshot
+      ? "activated"
+      : "dirty";
+
+  // Submit Company Profile and activate prospecting
   const handleSaveAndLaunchHub = async (e) => {
     e?.preventDefault();
 
@@ -696,6 +778,7 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
     }
 
     setValidationPopup(null);
+    let savedProfile = companyProfile;
     try {
       const res = await fetch("/api/v1/company", {
         method: "PUT",
@@ -707,14 +790,25 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
       });
       const data = await res.json();
       if (data.success && data.companyProfile) {
+        savedProfile = data.companyProfile;
         setCompanyProfile(data.companyProfile);
       }
     } catch (err) {
       console.error("Failed to persist company profile:", err);
     }
+    const snapshotToSave = buildConfigSnapshot(savedProfile, activeProductIds, products);
     setFormSaved(true);
-    fetchProspects();
-    navigateToView("prospect_hub");
+    setActivatedSnapshot(snapshotToSave);
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem("pibi_activated_company_snapshot", snapshotToSave);
+    }
+    await fetchProspects();
+    showNotification("Prospecting activated for your updated company profile & ICP.");
+    if (embedded && typeof onNavigateSection === "function") {
+      onNavigateSection("prospect_hub");
+    } else if (!embedded) {
+      navigateToView("prospect_hub");
+    }
   };
 
   // Product Portfolio Handlers
@@ -940,6 +1034,42 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
     }
   };
 
+  // 2b. Batch Move All Filtered to CRM
+  const handleBatchPushToCrm = async () => {
+    const unsynced = prospects.filter((p) => !p.crmStatus?.isSynced);
+    if (unsynced.length === 0) {
+      showNotification("All filtered prospects are already in CRM.");
+      return;
+    }
+    setLoading(true);
+    try {
+      for (const p of unsynced) {
+        await fetch("/api/v1/crm/push", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${API_KEY}`
+          },
+          body: JSON.stringify({
+            prospect_id: p.id,
+            target_entity: "Lead",
+            assigned_owner: "Inbound SDR Team",
+            deduplication_strategy: "skip_if_exists",
+            webhook_url: crmSettings.webhookUrl || undefined,
+            odoo_config: crmSettings.odoo?.enabled ? crmSettings.odoo : undefined
+          })
+        });
+      }
+      await Promise.all([fetchProspects(), fetchCrmRecords()]);
+      showNotification(`Moved ${unsynced.length} prospect(s) to CRM.`);
+    } catch (err) {
+      console.error("Batch CRM push error:", err);
+      showNotification("Failed to move some prospects to CRM.", "error");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // 3. AI Scribe Outreach Generation (Tailored to Selected Product!)
   const handleOpenScribe = async (prospect) => {
     setScribeProspect(prospect);
@@ -1044,483 +1174,483 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
   }
 
   return (
-    <div className={`min-h-screen flex flex-col font-sans transition-colors duration-200 ${isDarkMode ? "bg-[#0B0F19] text-slate-100" : "bg-[#F8FAFC] text-slate-900"
+    <div className={`${embedded && currentView === "prospect_hub" ? "h-full overflow-hidden" : "min-h-screen"} flex flex-col font-sans transition-colors duration-200 ${isDarkMode ? "bg-[#0B0F19] text-slate-100" : "bg-[#F8FAFC] text-slate-900"
       }`}>
-      <div className="sticky top-0 z-40">
-        {/* 1. Global PiBi Prospect AI Top Navigation Bar */}
-        <header className={`border-b relative z-50 px-6 py-4 shadow-2xs transition-colors duration-200 ${isDarkMode ? "bg-[#0D1117] border-slate-800" : "bg-white border-slate-200"
-          }`}>
-          <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
-            {/* Left: Brand Logo & Growth AI */}
-            <div className="flex items-center gap-3.5 shrink-0">
-              <div
-                onClick={() => navigateToView("landing")}
-                className="flex items-center gap-2.5 cursor-pointer select-none group"
-                title="Return to Landing Page"
-              >
-                <PiBiLogo className="h-8 w-auto shrink-0 transition-transform group-hover:scale-105" />
-                <span className="text-xl font-bold tracking-tight bg-gradient-to-r from-[#2563eb] to-[#059669] bg-clip-text text-transparent">
-                  Prospect AI
-                </span>
-              </div>
-            </div>
-
-            {/* Right Header Controls - Alerts, Settings, Dark Mode, Profile */}
-            <div className="flex items-center gap-3 shrink-0">
-
-              <div className="flex items-center gap-2 text-slate-400 relative">
-                {/* 1. Alerts & Notifications Button */}
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowAlerts(!showAlerts);
-                      setShowSettings(false);
-                      setShowProfile(false);
-                    }}
-                    title="System & Signal Alerts"
-                    className={`p-1.5 rounded-lg border transition-all cursor-pointer relative ${showAlerts
-                      ? "bg-amber-500/20 text-amber-500 border-amber-500/40"
-                      : isDarkMode
-                        ? "hover:bg-slate-800 text-slate-300 border-transparent"
-                        : "hover:bg-slate-100 text-slate-600 border-transparent"
-                      }`}
-                  >
-                    <AlertTriangle className="w-4 h-4 text-amber-500" />
-                    <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-black w-3.5 h-3.5 rounded-full flex items-center justify-center shadow-xs">
-                      {alertsList.length}
-                    </span>
-                  </button>
-
-                  {/* Alerts Popover Panel */}
-                  {showAlerts && (
-                    <div className={`absolute right-0 mt-2 w-80 rounded-2xl shadow-2xl border p-4 z-50 animate-in fade-in zoom-in-95 duration-150 ${isDarkMode ? "bg-slate-900 border-slate-800 text-slate-100" : "bg-white border-slate-200 text-slate-900"
-                      }`}>
-                      <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
-                        <div className="flex items-center gap-1.5">
-                          <Bell className="w-4 h-4 text-amber-500" />
-                          <h4 className="font-bold text-xs uppercase tracking-wider">Alerts &amp; Signals</h4>
-                        </div>
-                        <span className="text-[10px] font-bold bg-amber-500/10 text-amber-600 px-2 py-0.5 rounded-full">
-                          {alertsList.length} Active
-                        </span>
-                      </div>
-
-                      <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-72 overflow-y-auto my-2">
-                        {alertsList.map((alt) => (
-                          <div key={alt.id} className="py-2.5 flex items-start gap-2.5 text-xs">
-                            <span className="w-2 h-2 rounded-full bg-amber-500 mt-1.5 shrink-0"></span>
-                            <div className="flex-1">
-                              <div className="flex items-center justify-between">
-                                <span className="font-bold text-slate-800 dark:text-slate-200">{alt.title}</span>
-                                <span className="text-[10px] text-slate-400">{alt.time}</span>
-                              </div>
-                              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">{alt.detail}</p>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-
-                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                        <button
-                          onClick={() => setAlertsList([])}
-                          className="text-[11px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                        >
-                          Clear All
-                        </button>
-                        <button
-                          onClick={() => {
-                            setShowAlerts(false);
-                            navigateToView("prospect_hub");
-                            setActiveTab("signals");
-                          }}
-                          className="text-[11px] font-bold text-[#0066FF] hover:underline cursor-pointer"
-                        >
-                          View Signal Radar →
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* 2. Settings Gear Button */}
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowSettings(true);
-                      setShowAlerts(false);
-                      setShowProfile(false);
-                    }}
-                    title="CRM & Prospect AI Settings"
-                    className={`p-1.5 rounded-lg border transition-all cursor-pointer ${showSettings
-                      ? "bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-white border-slate-300 dark:border-slate-700"
-                      : isDarkMode
-                        ? "hover:bg-slate-800 text-slate-300 border-transparent"
-                        : "hover:bg-slate-100 text-slate-600 border-transparent"
-                      }`}
-                  >
-                    <Settings className="w-4 h-4" />
-                  </button>
-                </div>
-
-                {/* 3. Dark / Light Mode Toggle Button (REAL WORKING SWITCH) */}
-                <button
-                  type="button"
-                  onClick={() => setIsDarkMode(!isDarkMode)}
-                  title={isDarkMode ? "Switch to LeadIQ Light Mode" : "Switch to Dark Mode"}
-                  className={`p-1.5 rounded-lg border transition-all cursor-pointer ${isDarkMode
-                    ? "bg-slate-800 text-amber-400 border-slate-700 hover:bg-slate-700"
-                    : "hover:bg-slate-100 text-slate-600 border-transparent"
-                    }`}
-                >
-                  {isDarkMode ? (
-                    <Sun className="w-4 h-4 text-amber-400" />
-                  ) : (
-                    <Moon className="w-4 h-4 text-slate-600" />
-                  )}
-                </button>
-
-                {/* 4. User Profile Avatar [K] Dropdown */}
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowProfile(!showProfile);
-                      setShowAlerts(false);
-                      setShowSettings(false);
-                    }}
-                    title="User Profile & Workspace"
-                    className="w-8 h-8 rounded-full bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs flex items-center justify-center shadow-xs cursor-pointer ring-2 ring-transparent hover:ring-purple-300 transition-all"
-                  >
-                    A
-                  </button>
-
-                  {/* Profile Dropdown Menu */}
-                  {showProfile && (
-                    <div className={`absolute right-0 mt-2 w-72 rounded-2xl shadow-2xl border p-4 z-50 animate-in fade-in zoom-in-95 duration-150 ${isDarkMode ? "bg-slate-900 border-slate-800 text-slate-100" : "bg-white border-slate-200 text-slate-900"
-                      }`}>
-                      {/* User Header */}
-                      <div className="flex items-center gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-                        <div className="w-10 h-10 rounded-full bg-purple-600 text-white font-black text-sm flex items-center justify-center shadow-xs">
-                          A
-                        </div>
-                        <div>
-                          <h4 className="font-bold text-sm text-slate-900 dark:text-white">Admin</h4>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400">admin@pibi.io</p>
-                        </div>
-                      </div>
-
-                      {/* Workspace details */}
-                      <div className="py-3 space-y-2 text-xs">
-                        <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
-                          <span>Workspace:</span>
-                          <span className="font-bold text-slate-900 dark:text-white">Smart CRM (Prod)</span>
-                        </div>
-                        <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
-                          <span>Plan Tier:</span>
-                          <span className="font-bold text-teal-700 bg-teal-50 dark:bg-teal-950/60 dark:text-teal-300 px-2 py-0.5 rounded text-[10px]">
-                            Enterprise Unlimited
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
-                          <span>API Server:</span>
-                          <span className="font-mono text-[10px] text-blue-600 dark:text-blue-400">localhost:3000 (Live)</span>
-                        </div>
-                      </div>
-
-                      {/* Actions */}
-                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1">
-                        <button
-                          onClick={() => {
-                            setShowProfile(false);
-                            setShowSettings(true);
-                          }}
-                          className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center gap-2 cursor-pointer"
-                        >
-                          <Settings className="w-3.5 h-3.5" />
-                          CRM API Configurations
-                        </button>
-
-                        <a
-                          href="/api/v1/openapi"
-                          target="_blank"
-                          rel="noreferrer"
-                          className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center gap-2 cursor-pointer"
-                        >
-                          <Code className="w-3.5 h-3.5 text-[#0066FF]" />
-                          OpenAPI Spec ↗
-                        </a>
-
-                        <button
-                          onClick={() => {
-                            setShowProfile(false);
-                            if (typeof window !== "undefined") {
-                              window.sessionStorage.removeItem("pibi_team_role");
-                              window.location.href = "/login";
-                            }
-                          }}
-                          className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium hover:bg-red-50 dark:hover:bg-red-950/40 text-red-600 dark:text-red-400 flex items-center gap-2 cursor-pointer"
-                        >
-                          <LogOut className="w-3.5 h-3.5" />
-                          Disconnect Session
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* 5. Admin Logout Button */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (typeof window !== "undefined") {
-                      window.sessionStorage.removeItem("pibi_team_role");
-                      window.location.href = "/login";
-                    }
-                  }}
-                  title="Logout"
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${isDarkMode
-                    ? "border-slate-700 text-slate-200 hover:bg-slate-800 hover:text-white"
-                    : "border-slate-200 text-slate-700 hover:bg-red-50 hover:text-red-600 hover:border-red-200"
-                    }`}
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Logout</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </header>
-
-        {/* 1B. 4-Level Horizontal Pipeline Stepper (Spacious Executive Stepper) */}
-        <div
-          className={`border-b transition-colors duration-200 ${isDarkMode
-            ? "bg-[#0D1117]/95 border-slate-800"
-            : "bg-white/95 backdrop-blur-md border-slate-200/80 shadow-[0_2px_12px_rgba(15,23,42,0.03)]"
-            }`}
-        >
-          <div className="max-w-6xl mx-auto px-4 sm:px-8 py-2.5">
-            {(() => {
-              const activeLevelIdx =
-                currentView === "company_onboarding"
-                  ? 0
-                  : currentView === "prospect_hub"
-                    ? 1
-                    : currentView === "lead_management"
-                      ? 2
-                      : currentView === "marketing_stage" || currentView === "sales_stage"
-                        ? 3
-                        : currentView === "deals"
-                          ? 4
-                          : 0;
-              const progressPct = (activeLevelIdx / 4) * 100;
-
-              const steps = [
-                {
-                  id: "company_onboarding",
-                  level: "Level 1",
-                  title: "Company Profile",
-                  iconSrc: "/icons/level-1.png",
-                  onClick: () => navigateToView("company_onboarding")
-                },
-                {
-                  id: "prospect_hub",
-                  level: "Level 2",
-                  title: "Prospect AI Hub",
-                  iconSrc: "/icons/level-2.png",
-                  onClick: () => navigateToView("prospect_hub")
-                },
-                {
-                  id: "lead_management",
-                  level: "Level 3",
-                  title: "Lead Management",
-                  onClick: () => navigateToView("lead_management")
-                },
-                {
-                  id: "separating_leads",
-                  level: "Level 4",
-                  title: "Separating Leads",
-                  iconSrc: "/icons/level-3.png",
-                  onClick: () =>
-                    navigateToView(
-                      teamRole === "marketing"
-                        ? "marketing_stage"
-                        : teamRole === "sales"
-                          ? "sales_stage"
-                          : currentView === "sales_stage"
-                            ? "sales_stage"
-                            : "marketing_stage"
-                    )
-                },
-                {
-                  id: "deals",
-                  level: "Level 5",
-                  title: "Deals",
-                  iconSrc: "/icons/level-4.png",
-                  onClick: () => navigateToView("deals")
-                }
-              ];
-
-              return (
-                <div className="relative">
-                  {/* Connecting Track Strictly Between Step 1 Center (10%) & Step 5 Center (90%) */}
-                  <div
-                    className={`hidden sm:block absolute left-[10%] right-[10%] top-[18px] h-[2px] rounded-full overflow-hidden ${isDarkMode ? "bg-slate-800" : "bg-slate-200/85"
-                      }`}
-                  >
-                    <div
-                      className="h-full bg-gradient-to-r from-[#059669] to-[#097391] transition-all duration-300 rounded-full"
-                      style={{ width: `${progressPct}%` }}
-                    />
-                  </div>
-
-                  <div className="relative grid grid-cols-2 sm:grid-cols-5 gap-4 sm:gap-5">
-                    {steps.map((step, idx) => {
-                      const isActive = idx === activeLevelIdx;
-                      const isCompleted = idx < activeLevelIdx;
-
-                      return (
-                        <button
-                          key={step.id}
-                          type="button"
-                          onClick={step.onClick}
-                          className="group flex flex-col items-center text-center cursor-pointer focus:outline-none px-2"
-                        >
-                          <span
-                            className={`relative z-10 w-14 h-9 px-2 flex items-center justify-center transition-all duration-200 ${isDarkMode ? "bg-[#0D1117]" : "bg-white"
-                              }`}
-                          >
-                            {step.id === "company_onboarding" ? (
-                              <svg
-                                viewBox="0 0 64 64"
-                                className={`w-9 h-9 transition-opacity duration-200 ${isActive
-                                  ? "opacity-100 drop-shadow-xs"
-                                  : isCompleted
-                                    ? "opacity-90"
-                                    : "opacity-65 grayscale-[30%] group-hover:opacity-95 group-hover:grayscale-0"
-                                  }`}
-                                aria-label={step.title}
-                              >
-                                <path
-                                  fill="#00786F"
-                                  fillRule="evenodd"
-                                  clipRule="evenodd"
-                                  d="M23 9C21.3431 9 20 10.3431 20 12V51H44V12C44 10.3431 42.6569 9 41 9H23ZM26 14H30V18H26V14ZM34 14H38V18H34V14ZM26 21H30V25H26V21ZM34 21H38V25H34V21ZM26 28H30V32H26V28ZM34 28H38V32H34V28ZM26 35H30V39H26V35ZM34 35H38V39H34V35ZM26 42H30V46H26V42ZM34 42H38V46H34V42ZM12 21C10.3431 21 9 22.3431 9 24V51H18V21H12ZM12 28H15V32H12V28ZM12 35H15V39H12V35ZM12 42H15V46H12V42ZM46 21H52C53.6569 21 55 22.3431 55 24V51H46V21ZM49 28H52V32H49V28ZM49 35H52V39H49V35ZM49 42H52V46H49V42ZM7 53H57V57H7V53Z"
-                                />
-                              </svg>
-                            ) : step.id === "lead_management" ? (
-                              <Users
-                                className={`w-7 h-7 text-[#00786F] transition-all duration-200 ${isActive
-                                  ? "scale-110 opacity-100 drop-shadow-xs"
-                                  : isCompleted
-                                    ? "opacity-90 group-hover:scale-105"
-                                    : "opacity-55 grayscale-[30%] group-hover:opacity-90 group-hover:grayscale-0 group-hover:scale-105"
-                                  }`}
-                              />
-                            ) : (
-                              <span
-                                role="img"
-                                aria-label={step.title}
-                                className={`${step.id === "separating_leads" ? "w-8 h-8" : "w-7 h-7"} block bg-[#00786F] transition-all duration-200 ${isActive
-                                  ? "scale-110 opacity-100 drop-shadow-xs"
-                                  : isCompleted
-                                    ? "opacity-90 group-hover:scale-105"
-                                    : "opacity-55 grayscale-[30%] group-hover:opacity-90 group-hover:grayscale-0 group-hover:scale-105"
-                                  }`}
-                                style={{
-                                  WebkitMaskImage: `url(${step.iconSrc})`,
-                                  maskImage: `url(${step.iconSrc})`,
-                                  WebkitMaskSize: "contain",
-                                  maskSize: "contain",
-                                  WebkitMaskRepeat: "no-repeat",
-                                  maskRepeat: "no-repeat",
-                                  WebkitMaskPosition: "center",
-                                  maskPosition: "center"
-                                }}
-                              />
-                            )}
-                          </span>
-
-                          <span
-                            className={`mt-1 text-[10px] font-bold uppercase tracking-wider transition-colors ${isActive
-                              ? "text-[#097391] dark:text-teal-400"
-                              : isCompleted
-                                ? "text-slate-500 dark:text-slate-400"
-                                : "text-slate-400"
-                              }`}
-                          >
-                            {step.level}
-                          </span>
-
-                          <span
-                            className={`text-[11px] sm:text-xs tracking-tight transition-colors ${isActive
-                              ? "font-extrabold text-[#059669] dark:text-emerald-400"
-                              : isCompleted
-                                ? "font-bold text-slate-700 dark:text-slate-200"
-                                : isDarkMode
-                                  ? "font-semibold text-slate-400 group-hover:text-slate-200"
-                                  : "font-semibold text-slate-500 group-hover:text-slate-800"
-                              }`}
-                          >
-                            {step.title}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })()}
-
-            {/* Level 3 Sub-Switcher: Marketing Stage & Sales Stage (filtered by logged-in teamRole) */}
-            {(currentView === "marketing_stage" || currentView === "sales_stage") && (
-              <div className="mt-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800 flex items-center justify-center">
+      {!embedded && (
+        <div className="sticky top-0 z-40">
+          {/* 1. Global PiBi Prospect AI Top Navigation Bar */}
+          <header className={`border-b relative z-50 px-6 py-4 shadow-2xs transition-colors duration-200 ${isDarkMode ? "bg-[#0D1117] border-slate-800" : "bg-white border-slate-200"
+            }`}>
+            <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
+              {/* Left: Brand Logo & Growth AI */}
+              <div className="flex items-center gap-3.5 shrink-0">
                 <div
-                  className={`inline-flex items-center p-1 rounded-xl border ${isDarkMode
-                    ? "bg-slate-900 border-slate-800"
-                    : "bg-slate-100/90 border-slate-200/90"
-                    }`}
+                  onClick={() => navigateToView("landing")}
+                  className="flex items-center gap-2.5 cursor-pointer select-none group"
+                  title="Return to Landing Page"
                 >
-                  {teamRole !== "sales" && (
-                    <button
-                      type="button"
-                      onClick={() => navigateToView("marketing_stage")}
-                      className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${currentView === "marketing_stage"
-                        ? "bg-white text-[#059669] shadow-xs border border-slate-200/70 dark:bg-slate-800 dark:text-emerald-400 dark:border-slate-700"
-                        : isDarkMode
-                          ? "text-slate-400 hover:text-white"
-                          : "text-slate-600 hover:text-slate-900"
-                        }`}
-                    >
-                      <TrendingUp className="w-3.5 h-3.5" />
-                      <span>Marketing Stage</span>
-                    </button>
-                  )}
-
-                  {teamRole !== "marketing" && (
-                    <button
-                      type="button"
-                      onClick={() => navigateToView("sales_stage")}
-                      className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${currentView === "sales_stage"
-                        ? "bg-white text-[#097391] shadow-xs border border-slate-200/70 dark:bg-slate-800 dark:text-teal-400 dark:border-slate-700"
-                        : isDarkMode
-                          ? "text-slate-400 hover:text-white"
-                          : "text-slate-600 hover:text-slate-900"
-                        }`}
-                    >
-                      <Briefcase className="w-3.5 h-3.5" />
-                      <span>Sales Stage</span>
-                    </button>
-                  )}
+                  <PiBiLogo className="h-8 w-auto shrink-0 transition-transform group-hover:scale-105" />
+                  <span className="text-xl font-bold tracking-tight bg-gradient-to-r from-[#2563eb] to-[#059669] bg-clip-text text-transparent">
+                    Prospect AI
+                  </span>
                 </div>
               </div>
-            )}
+
+              {/* Right Header Controls - Alerts, Settings, Dark Mode, Profile */}
+              <div className="flex items-center gap-3 shrink-0">
+
+                <div className="flex items-center gap-2 text-slate-400 relative">
+                  {/* 1. Alerts & Notifications Button */}
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowAlerts(!showAlerts);
+                        setShowSettings(false);
+                        setShowProfile(false);
+                      }}
+                      title="System & Signal Alerts"
+                      className={`p-1.5 rounded-lg border transition-all cursor-pointer relative ${showAlerts
+                        ? "bg-amber-500/20 text-amber-500 border-amber-500/40"
+                        : isDarkMode
+                          ? "hover:bg-slate-800 text-slate-300 border-transparent"
+                          : "hover:bg-slate-100 text-slate-600 border-transparent"
+                        }`}
+                    >
+                      <AlertTriangle className="w-4 h-4 text-amber-500" />
+                      <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-black w-3.5 h-3.5 rounded-full flex items-center justify-center shadow-xs">
+                        {alertsList.length}
+                      </span>
+                    </button>
+
+                    {/* Alerts Popover Panel */}
+                    {showAlerts && (
+                      <div className={`absolute right-0 mt-2 w-80 rounded-2xl shadow-2xl border p-4 z-50 animate-in fade-in zoom-in-95 duration-150 ${isDarkMode ? "bg-slate-900 border-slate-800 text-slate-100" : "bg-white border-slate-200 text-slate-900"
+                        }`}>
+                        <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
+                          <div className="flex items-center gap-1.5">
+                            <Bell className="w-4 h-4 text-amber-500" />
+                            <h4 className="font-bold text-xs uppercase tracking-wider">Alerts &amp; Signals</h4>
+                          </div>
+                          <span className="text-[10px] font-bold bg-amber-500/10 text-amber-600 px-2 py-0.5 rounded-full">
+                            {alertsList.length} Active
+                          </span>
+                        </div>
+
+                        <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-72 overflow-y-auto my-2">
+                          {alertsList.map((alt) => (
+                            <div key={alt.id} className="py-2.5 flex items-start gap-2.5 text-xs">
+                              <span className="w-2 h-2 rounded-full bg-amber-500 mt-1.5 shrink-0"></span>
+                              <div className="flex-1">
+                                <div className="flex items-center justify-between">
+                                  <span className="font-bold text-slate-800 dark:text-slate-200">{alt.title}</span>
+                                  <span className="text-[10px] text-slate-400">{alt.time}</span>
+                                </div>
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">{alt.detail}</p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                          <button
+                            onClick={() => setAlertsList([])}
+                            className="text-[11px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                          >
+                            Clear All
+                          </button>
+                          <button
+                            onClick={() => {
+                              setShowAlerts(false);
+                              navigateToView("prospect_hub");
+                              setActiveTab("signals");
+                            }}
+                            className="text-[11px] font-bold text-[#0066FF] hover:underline cursor-pointer"
+                          >
+                            View Signal Radar →
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 2. Settings Gear Button */}
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowSettings(true);
+                        setShowAlerts(false);
+                        setShowProfile(false);
+                      }}
+                      title="CRM & Prospect AI Settings"
+                      className={`p-1.5 rounded-lg border transition-all cursor-pointer ${showSettings
+                        ? "bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-white border-slate-300 dark:border-slate-700"
+                        : isDarkMode
+                          ? "hover:bg-slate-800 text-slate-300 border-transparent"
+                          : "hover:bg-slate-100 text-slate-600 border-transparent"
+                        }`}
+                    >
+                      <Settings className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* 3. Dark / Light Mode Toggle Button (REAL WORKING SWITCH) */}
+                  <button
+                    type="button"
+                    onClick={() => setIsDarkMode(!isDarkMode)}
+                    title={isDarkMode ? "Switch to LeadIQ Light Mode" : "Switch to Dark Mode"}
+                    className={`p-1.5 rounded-lg border transition-all cursor-pointer ${isDarkMode
+                      ? "bg-slate-800 text-amber-400 border-slate-700 hover:bg-slate-700"
+                      : "hover:bg-slate-100 text-slate-600 border-transparent"
+                      }`}
+                  >
+                    {isDarkMode ? (
+                      <Sun className="w-4 h-4 text-amber-400" />
+                    ) : (
+                      <Moon className="w-4 h-4 text-slate-600" />
+                    )}
+                  </button>
+
+                  {/* 4. User Profile Avatar [K] Dropdown */}
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowProfile(!showProfile);
+                        setShowAlerts(false);
+                        setShowSettings(false);
+                      }}
+                      title="User Profile & Workspace"
+                      className="w-8 h-8 rounded-full bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs flex items-center justify-center shadow-xs cursor-pointer ring-2 ring-transparent hover:ring-purple-300 transition-all"
+                    >
+                      A
+                    </button>
+
+                    {/* Profile Dropdown Menu */}
+                    {showProfile && (
+                      <div className={`absolute right-0 mt-2 w-72 rounded-2xl shadow-2xl border p-4 z-50 animate-in fade-in zoom-in-95 duration-150 ${isDarkMode ? "bg-slate-900 border-slate-800 text-slate-100" : "bg-white border-slate-200 text-slate-900"
+                        }`}>
+                        {/* User Header */}
+                        <div className="flex items-center gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                          <div className="w-10 h-10 rounded-full bg-purple-600 text-white font-black text-sm flex items-center justify-center shadow-xs">
+                            A
+                          </div>
+                          <div>
+                            <h4 className="font-bold text-sm text-slate-900 dark:text-white">Admin</h4>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">admin@pibi.io</p>
+                          </div>
+                        </div>
+
+                        {/* Workspace details */}
+                        <div className="py-3 space-y-2 text-xs">
+                          <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
+                            <span>Workspace:</span>
+                            <span className="font-bold text-slate-900 dark:text-white">Smart CRM (Prod)</span>
+                          </div>
+                          <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
+                            <span>Plan Tier:</span>
+                            <span className="font-bold text-teal-700 bg-teal-50 dark:bg-teal-950/60 dark:text-teal-300 px-2 py-0.5 rounded text-[10px]">
+                              Enterprise Unlimited
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
+                            <span>API Server:</span>
+                            <span className="font-mono text-[10px] text-blue-600 dark:text-blue-400">localhost:3000 (Live)</span>
+                          </div>
+                        </div>
+
+                        {/* Actions */}
+                        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1">
+                          <button
+                            onClick={() => {
+                              setShowProfile(false);
+                              setShowSettings(true);
+                            }}
+                            className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center gap-2 cursor-pointer"
+                          >
+                            <Settings className="w-3.5 h-3.5" />
+                            CRM API Configurations
+                          </button>
+
+                          <a
+                            href="/api/v1/openapi"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center gap-2 cursor-pointer"
+                          >
+                            <Code className="w-3.5 h-3.5 text-[#0066FF]" />
+                            OpenAPI Spec ↗
+                          </a>
+
+                          <button
+                            onClick={() => {
+                              setShowProfile(false);
+                              if (typeof window !== "undefined") {
+                                window.sessionStorage.removeItem("pibi_team_role");
+                                window.location.href = "/login";
+                              }
+                            }}
+                            className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium hover:bg-red-50 dark:hover:bg-red-950/40 text-red-600 dark:text-red-400 flex items-center gap-2 cursor-pointer"
+                          >
+                            <LogOut className="w-3.5 h-3.5" />
+                            Disconnect Session
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 5. Admin Logout Button */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (typeof window !== "undefined") {
+                        window.sessionStorage.removeItem("pibi_team_role");
+                        window.location.href = "/login";
+                      }
+                    }}
+                    title="Logout"
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${isDarkMode
+                      ? "border-slate-700 text-slate-200 hover:bg-slate-800 hover:text-white"
+                      : "border-slate-200 text-slate-700 hover:bg-red-50 hover:text-red-600 hover:border-red-200"
+                      }`}
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Logout</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </header>
+
+          {/* 1B. 4-Level Horizontal Pipeline Stepper (Spacious Executive Stepper) */}
+          <div
+            className={`border-b transition-colors duration-200 ${isDarkMode
+              ? "bg-[#0D1117]/95 border-slate-800"
+              : "bg-white/95 backdrop-blur-md border-slate-200/80 shadow-[0_2px_12px_rgba(15,23,42,0.03)]"
+              }`}
+          >
+            <div className="max-w-6xl mx-auto px-4 sm:px-8 py-2.5">
+              {(() => {
+                const activeLevelIdx =
+                  currentView === "company_onboarding"
+                    ? 0
+                    : currentView === "prospect_hub"
+                      ? 1
+                      : currentView === "lead_management"
+                        ? 2
+                        : currentView === "marketing_stage" || currentView === "sales_stage"
+                          ? 3
+                          : currentView === "deals"
+                            ? 4
+                            : 0;
+                const progressPct = (activeLevelIdx / 4) * 100;
+
+                const steps = [
+                  {
+                    id: "company_onboarding",
+                    level: "Level 1",
+                    title: "Company Profile",
+                    iconSrc: "/icons/level-1.png",
+                    onClick: () => navigateToView("company_onboarding")
+                  },
+                  {
+                    id: "prospect_hub",
+                    level: "Level 2",
+                    title: "Prospect AI Hub",
+                    iconSrc: "/icons/level-2.png",
+                    onClick: () => navigateToView("prospect_hub")
+                  },
+                  {
+                    id: "lead_management",
+                    level: "Level 3",
+                    title: "Lead Management",
+                    onClick: () => navigateToView("lead_management")
+                  },
+                  {
+                    id: "separating_leads",
+                    level: "Level 4",
+                    title: "Separating Leads",
+                    iconSrc: "/icons/level-3.png",
+                    onClick: () =>
+                      navigateToView(
+                        teamRole === "marketing"
+                          ? "marketing_stage"
+                          : teamRole === "sales"
+                            ? "sales_stage"
+                            : currentView === "sales_stage"
+                              ? "sales_stage"
+                              : "marketing_stage"
+                      )
+                  },
+                  {
+                    id: "deals",
+                    level: "Level 5",
+                    title: "Deals",
+                    iconSrc: "/icons/level-4.png",
+                    onClick: () => navigateToView("deals")
+                  }
+                ];
+
+                return (
+                  <div className="relative">
+                    {/* Connecting Track Strictly Between Step 1 Center (10%) & Step 5 Center (90%) */}
+                    <div
+                      className={`hidden sm:block absolute left-[10%] right-[10%] top-[18px] h-[2px] rounded-full overflow-hidden ${isDarkMode ? "bg-slate-800" : "bg-slate-200/85"
+                        }`}
+                    >
+                      <div
+                        className="h-full bg-gradient-to-r from-[#059669] to-[#097391] transition-all duration-300 rounded-full"
+                        style={{ width: `${progressPct}%` }}
+                      />
+                    </div>
+
+                    <div className="relative grid grid-cols-2 sm:grid-cols-5 gap-4 sm:gap-5">
+                      {steps.map((step, idx) => {
+                        const isActive = idx === activeLevelIdx;
+                        const isCompleted = idx < activeLevelIdx;
+
+                        return (
+                          <button
+                            key={step.id}
+                            type="button"
+                            onClick={step.onClick}
+                            className="group flex flex-col items-center text-center cursor-pointer focus:outline-none px-2"
+                          >
+                            <span
+                              className={`relative z-10 w-14 h-9 px-2 flex items-center justify-center transition-all duration-200 ${isDarkMode ? "bg-[#0D1117]" : "bg-white"
+                                }`}
+                            >
+                              {step.id === "company_onboarding" ? (
+                                <svg
+                                  viewBox="0 0 64 64"
+                                  className={`w-9 h-9 transition-opacity duration-200 ${isActive
+                                    ? "opacity-100 drop-shadow-xs"
+                                    : isCompleted
+                                      ? "opacity-90"
+                                      : "opacity-65 grayscale-[30%] group-hover:opacity-95 group-hover:grayscale-0"
+                                    }`}
+                                  aria-label={step.title}
+                                >
+                                  <path
+                                    fill="#00786F"
+                                    fillRule="evenodd"
+                                    clipRule="evenodd"
+                                    d="M23 9C21.3431 9 20 10.3431 20 12V51H44V12C44 10.3431 42.6569 9 41 9H23ZM26 14H30V18H26V14ZM34 14H38V18H34V14ZM26 21H30V25H26V21ZM34 21H38V25H34V21ZM26 28H30V32H26V28ZM34 28H38V32H34V28ZM26 35H30V39H26V35ZM34 35H38V39H34V35ZM26 42H30V46H26V42ZM34 42H38V46H34V42ZM12 21C10.3431 21 9 22.3431 9 24V51H18V21H12ZM12 28H15V32H12V28ZM12 35H15V39H12V35ZM12 42H15V46H12V42ZM46 21H52C53.6569 21 55 22.3431 55 24V51H46V21ZM49 28H52V32H49V28ZM49 35H52V39H49V35ZM49 42H52V46H49V42ZM7 53H57V57H7V53Z"
+                                  />
+                                </svg>
+                              ) : step.id === "lead_management" ? (
+                                <Users
+                                  className={`w-7 h-7 text-[#00786F] transition-all duration-200 ${isActive
+                                    ? "scale-110 opacity-100 drop-shadow-xs"
+                                    : isCompleted
+                                      ? "opacity-90 group-hover:scale-105"
+                                      : "opacity-55 grayscale-[30%] group-hover:opacity-90 group-hover:grayscale-0 group-hover:scale-105"
+                                    }`}
+                                />
+                              ) : (
+                                <span
+                                  role="img"
+                                  aria-label={step.title}
+                                  className={`${step.id === "separating_leads" ? "w-8 h-8" : "w-7 h-7"} block bg-[#00786F] transition-all duration-200 ${isActive
+                                    ? "scale-110 opacity-100 drop-shadow-xs"
+                                    : isCompleted
+                                      ? "opacity-90 group-hover:scale-105"
+                                      : "opacity-55 grayscale-[30%] group-hover:opacity-90 group-hover:grayscale-0 group-hover:scale-105"
+                                    }`}
+                                  style={{
+                                    WebkitMaskImage: `url(${step.iconSrc})`,
+                                    maskImage: `url(${step.iconSrc})`,
+                                    WebkitMaskSize: "contain",
+                                    maskSize: "contain",
+                                    WebkitMaskRepeat: "no-repeat",
+                                    maskRepeat: "no-repeat",
+                                    WebkitMaskPosition: "center",
+                                    maskPosition: "center"
+                                  }}
+                                />
+                              )}
+                            </span>
+
+                            <span
+                              className={`mt-1 text-[10px] font-bold uppercase tracking-wider transition-colors ${isActive
+                                ? "text-[#097391] dark:text-teal-400"
+                                : isCompleted
+                                  ? "text-slate-500 dark:text-slate-400"
+                                  : "text-slate-400"
+                                }`}
+                            >
+                              {step.level}
+                            </span>
+
+                            <span
+                              className={`text-[11px] sm:text-xs tracking-tight transition-colors ${isActive
+                                ? "font-extrabold text-[#059669] dark:text-emerald-400"
+                                : isCompleted
+                                  ? "font-bold text-slate-700 dark:text-slate-200"
+                                  : isDarkMode
+                                    ? "font-semibold text-slate-400 group-hover:text-slate-200"
+                                    : "font-semibold text-slate-500 group-hover:text-slate-800"
+                                }`}
+                            >
+                              {step.title}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Level 3 Sub-Switcher: Marketing Stage & Sales Stage (filtered by logged-in teamRole) */}
+              {(currentView === "marketing_stage" || currentView === "sales_stage") && (
+                <div className="mt-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800 flex items-center justify-center">
+                  <div
+                    className={`inline-flex items-center p-1 rounded-xl border ${isDarkMode
+                      ? "bg-slate-900 border-slate-800"
+                      : "bg-slate-100/90 border-slate-200/90"
+                      }`}
+                  >
+                    {teamRole !== "sales" && (
+                      <button
+                        type="button"
+                        onClick={() => navigateToView("marketing_stage")}
+                        className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${currentView === "marketing_stage"
+                          ? "bg-white text-[#059669] shadow-xs border border-slate-200/70 dark:bg-slate-800 dark:text-emerald-400 dark:border-slate-700"
+                          : isDarkMode
+                            ? "text-slate-400 hover:text-white"
+                            : "text-slate-600 hover:text-slate-900"
+                          }`}
+                      >
+                        <TrendingUp className="w-3.5 h-3.5" />
+                        <span>Marketing Stage</span>
+                      </button>
+                    )}
+
+                    {teamRole !== "marketing" && (
+                      <button
+                        type="button"
+                        onClick={() => navigateToView("sales_stage")}
+                        className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${currentView === "sales_stage"
+                          ? "bg-white text-[#097391] shadow-xs border border-slate-200/70 dark:bg-slate-800 dark:text-teal-400 dark:border-slate-700"
+                          : isDarkMode
+                            ? "text-slate-400 hover:text-white"
+                            : "text-slate-600 hover:text-slate-900"
+                          }`}
+                      >
+                        <Briefcase className="w-3.5 h-3.5" />
+                        <span>Sales Stage</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
-      </div>
-
-      {/* MODAL 3: FULLY WORKING SETTINGS MODAL */}
+      )}
       {showSettings && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
           <div className={`rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl flex flex-col gap-5 animate-in fade-in zoom-in-95 duration-150 border my-auto ${isDarkMode ? "bg-slate-900 border-slate-800 text-white" : "bg-white border-slate-200 text-slate-900"
@@ -2444,10 +2574,30 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
                 </div>
                 <button
                   type="submit"
-                  className="bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm px-6 py-3 rounded-xl transition-all shadow-md shadow-teal-600/10 flex items-center gap-2 cursor-pointer active:scale-98 shrink-0"
+                  disabled={activationState === "activated"}
+                  className={`font-bold text-sm px-6 py-3 rounded-xl transition-all flex items-center gap-2 shrink-0 ${activationState === "activated"
+                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-not-allowed"
+                    : activationState === "dirty"
+                      ? "bg-amber-600 hover:bg-amber-700 text-white shadow-md shadow-amber-600/15 cursor-pointer active:scale-98"
+                      : "bg-teal-600 hover:bg-teal-700 text-white shadow-md shadow-teal-600/10 cursor-pointer active:scale-98"
+                    }`}
                 >
-                  <span>Activate Prospecting</span>
-                  <ArrowRight className="w-4 h-4" />
+                  {activationState === "activated" ? (
+                    <>
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Activated Prospect</span>
+                    </>
+                  ) : activationState === "dirty" ? (
+                    <>
+                      <RefreshCw className="w-4 h-4" />
+                      <span>Reactivate Prospect</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Activate Prospecting</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
                 </button>
               </div>
             </div>
@@ -2457,296 +2607,245 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
 
       {/* VIEW 2: PROSPECT AI DASHBOARD - STREAMLINED & FOCUSED ON CORE PROSPECTS */}
       {currentView === "prospect_hub" && (
-        <div id="prospect-hub-top" className="flex-1 flex flex-col animate-in fade-in duration-200">
-          {/* Top ICP Control & Metric Overview Bar */}
-          <div className="w-full bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-2xs">
-            <div className="w-full max-w-[1700px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-3.5 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-              {/* Left Column: Scalable Product Filter (Dropdown & Popover) */}
-              <div className="relative">
-                <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
-                  <span className="text-xs text-slate-500 dark:text-slate-400 font-bold whitespace-nowrap">
-                    Target Products:
-                  </span>
-
-                  {/* Dropdown Trigger Pill */}
-                  <button
-                    type="button"
-                    onClick={() => setShowProductDropdown(!showProductDropdown)}
-                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700/80 text-xs font-bold text-slate-800 dark:text-slate-100 transition-all shadow-2xs cursor-pointer active:scale-98"
-                    title="Click to select products for ICP matching"
-                  >
-                    <Layers className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
-                    <span className="font-extrabold text-teal-700 dark:text-teal-300">
-                      {activeProductIds.length === products.length
-                        ? `All Products (${products.length})`
-                        : `${activeProductIds.length} of ${products.length} Active`}
-                    </span>
-                    <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${showProductDropdown ? "rotate-180" : ""}`} />
-                  </button>
-
-                  {/* Preview Chips: Displays up to 2 active products + compact counter if 10+ */}
-                  <div className="hidden md:flex items-center gap-1.5 flex-nowrap">
-                    {products.filter(p => activeProductIds.includes(p.id)).slice(0, 2).map(p => (
-                      <span
-                        key={p.id}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 px-2.5 py-0.5 rounded-lg border border-teal-200 dark:border-teal-800 whitespace-nowrap max-w-[150px] truncate"
-                        title={p.name}
-                      >
-                        <Check className="w-2.5 h-2.5 stroke-[3] text-teal-600 shrink-0" />
-                        <span className="truncate">{p.name}</span>
-                      </span>
-                    ))}
-                    {activeProductIds.length > 2 && (
-                      <button
-                        type="button"
-                        onClick={() => setShowProductDropdown(true)}
-                        className="text-[11px] font-extrabold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 cursor-pointer whitespace-nowrap transition-colors"
-                        title="Click to view all active products"
-                      >
-                        +{activeProductIds.length - 2} more
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Dropdown Menu Popover (Supports 10+ products smoothly) */}
-                {showProductDropdown && (
-                  <>
-                    <div
-                      className="fixed inset-0 z-40"
-                      onClick={() => setShowProductDropdown(false)}
-                    />
-                    <div className="absolute left-0 top-full mt-2 z-50 w-80 sm:w-96 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col gap-3 animate-in fade-in zoom-in-95 duration-150">
-                      <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-                        <div>
-                          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-white flex items-center gap-1.5">
-                            <Layers className="w-3.5 h-3.5 text-teal-600" />
-                            <span>Target Products Portfolio</span>
-                          </h4>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                            Select products to align with high-intent buyers
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-1.5 text-[11px]">
-                          <button
-                            type="button"
-                            onClick={() => setActiveProductIds(products.map(p => p.id))}
-                            className="text-teal-600 hover:text-teal-700 dark:text-teal-400 font-bold px-1.5 py-0.5 hover:bg-teal-50 dark:hover:bg-teal-950/50 rounded cursor-pointer transition-colors"
-                          >
-                            All
-                          </button>
-                          <span className="text-slate-300 dark:text-slate-700">|</span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (products.length > 0) setActiveProductIds([products[0].id]);
-                            }}
-                            className="text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 font-bold px-1.5 py-0.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded cursor-pointer transition-colors"
-                          >
-                            Reset
-                          </button>
-                        </div>
+        <div id="prospect-hub-top" className="flex-1 min-h-0 flex flex-col">
+          {/* Top Bar (Search/Filter + Target Products + Move All to CRM) */}
+          <div className="shrink-0 z-40 w-full bg-[#F8FAFC] dark:bg-[#0B0F19] pt-5 pb-3">
+            <div className="w-full max-w-[1700px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 flex flex-col gap-3">
+              {/* Filter & Search Bar + Target Products + Move All to CRM */}
+              {activeTab === "prospects" && (
+                <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-xs relative">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[280px]">
+                      <div className="relative flex-1 min-w-[200px]">
+                        <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          placeholder="Search by title, name, company, or tech (e.g. RevOps, Salesforce)..."
+                          className="w-full h-10 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl pl-9 pr-3 text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 focus:bg-white transition-all"
+                        />
                       </div>
 
-                      {/* Search box if 4+ products exist */}
-                      {products.length > 3 && (
-                        <div className="relative">
-                          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                          <input
-                            type="text"
-                            value={productFilterSearch}
-                            onChange={(e) => setProductFilterSearch(e.target.value)}
-                            placeholder="Filter product list..."
-                            className="w-full text-xs pl-8 pr-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-teal-500"
-                          />
-                        </div>
-                      )}
-
-                      {/* Scrollable Products List with clean Checkboxes */}
-                      <div className="flex flex-col gap-1.5 max-h-60 overflow-y-auto pr-1">
-                        {products
-                          .filter(p => !productFilterSearch || p.name.toLowerCase().includes(productFilterSearch.toLowerCase()) || (p.category && p.category.toLowerCase().includes(productFilterSearch.toLowerCase())))
-                          .map(p => {
-                            const isSel = activeProductIds.includes(p.id);
-                            return (
-                              <div
-                                key={p.id}
-                                onClick={() => handleToggleProductSelection(p.id)}
-                                className={`flex items-start gap-2.5 p-2 rounded-xl border transition-all cursor-pointer ${isSel
-                                  ? "bg-teal-50/80 dark:bg-teal-950/40 border-teal-200 dark:border-teal-800"
-                                  : "hover:bg-slate-50 dark:hover:bg-slate-800/60 border-transparent hover:border-slate-200 dark:hover:border-slate-700"
-                                  }`}
-                              >
-                                <div className={`w-4 h-4 rounded mt-0.5 flex items-center justify-center shrink-0 border transition-colors ${isSel
-                                  ? "bg-teal-600 border-teal-600 text-white"
-                                  : "border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800"
-                                  }`}>
-                                  {isSel && <Check className="w-3 h-3 stroke-[3]" />}
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className={`text-xs font-bold truncate ${isSel ? "text-teal-900 dark:text-teal-200" : "text-slate-800 dark:text-slate-200"}`}>
-                                      {p.name}
-                                    </span>
-                                    <span className="text-[10px] text-slate-400 font-medium shrink-0">
-                                      {p.category}
-                                    </span>
-                                  </div>
-                                  {p.description && (
-                                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                                      {p.description}
-                                    </p>
-                                  )}
-                                </div>
-                              </div>
-                            );
-                          })}
-                      </div>
-
-                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px]">
-                        <span className="text-slate-500 dark:text-slate-400">
-                          <strong>{activeProductIds.length}</strong> active product{activeProductIds.length === 1 ? "" : "s"}
+                      {/* Target Products Dropdown (right of Search bar) */}
+                      <div className="relative flex items-center gap-2 shrink-0">
+                        <span className="text-xs text-slate-500 dark:text-slate-400 font-bold whitespace-nowrap">
+                          Target Products:
                         </span>
                         <button
                           type="button"
-                          onClick={() => setShowProductDropdown(false)}
-                          className="font-bold text-teal-600 hover:text-teal-700 dark:text-teal-400 cursor-pointer"
+                          onClick={() => setShowProductDropdown(!showProductDropdown)}
+                          className="h-10 inline-flex items-center gap-1.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 text-xs font-bold text-slate-800 dark:text-slate-100 transition-all cursor-pointer active:scale-98"
+                          title="Click to select products for ICP matching"
                         >
-                          Done
+                          <Layers className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                          <span className="font-bold text-teal-700 dark:text-teal-300">
+                            {activeProductIds.length === products.length
+                              ? `All Products (${products.length})`
+                              : `${activeProductIds.length} of ${products.length} Active`}
+                          </span>
+                          <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${showProductDropdown ? "rotate-180" : ""}`} />
                         </button>
+
+                        {showProductDropdown && (
+                          <>
+                            <div
+                              className="fixed inset-0 z-40"
+                              onClick={() => setShowProductDropdown(false)}
+                            />
+                            <div className="absolute left-0 top-full mt-2 z-50 w-80 sm:w-96 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col gap-3 animate-in fade-in zoom-in-95 duration-150">
+                              <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+                                <div>
+                                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-white flex items-center gap-1.5">
+                                    <Layers className="w-3.5 h-3.5 text-teal-600" />
+                                    <span>Target Products Portfolio</span>
+                                  </h4>
+                                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                    Select products to align with high-intent buyers
+                                  </p>
+                                </div>
+                                <div className="flex items-center gap-1.5 text-[11px]">
+                                  <button
+                                    type="button"
+                                    onClick={() => setActiveProductIds(products.map(p => p.id))}
+                                    className="text-teal-600 hover:text-teal-700 dark:text-teal-400 font-bold px-1.5 py-0.5 hover:bg-teal-50 dark:hover:bg-teal-950/50 rounded cursor-pointer transition-colors"
+                                  >
+                                    All
+                                  </button>
+                                  <span className="text-slate-300 dark:text-slate-700">|</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (products.length > 0) setActiveProductIds([products[0].id]);
+                                    }}
+                                    className="text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 font-bold px-1.5 py-0.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded cursor-pointer transition-colors"
+                                  >
+                                    Reset
+                                  </button>
+                                </div>
+                              </div>
+
+                              {products.length > 3 && (
+                                <div className="relative">
+                                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                                  <input
+                                    type="text"
+                                    value={productFilterSearch}
+                                    onChange={(e) => setProductFilterSearch(e.target.value)}
+                                    placeholder="Filter product list..."
+                                    className="w-full text-xs pl-8 pr-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-teal-500"
+                                  />
+                                </div>
+                              )}
+
+                              <div className="flex flex-col gap-1.5 max-h-60 overflow-y-auto pr-1">
+                                {products
+                                  .filter(p => !productFilterSearch || p.name.toLowerCase().includes(productFilterSearch.toLowerCase()) || (p.category && p.category.toLowerCase().includes(productFilterSearch.toLowerCase())))
+                                  .map(p => {
+                                    const isSel = activeProductIds.includes(p.id);
+                                    return (
+                                      <div
+                                        key={p.id}
+                                        onClick={() => handleToggleProductSelection(p.id)}
+                                        className={`flex items-start gap-2.5 p-2 rounded-xl border transition-all cursor-pointer ${isSel
+                                          ? "bg-teal-50/80 dark:bg-teal-950/40 border-teal-200 dark:border-teal-800"
+                                          : "hover:bg-slate-50 dark:hover:bg-slate-800/60 border-transparent hover:border-slate-200 dark:hover:border-slate-700"
+                                          }`}
+                                      >
+                                        <div className={`w-4 h-4 rounded mt-0.5 flex items-center justify-center shrink-0 border transition-colors ${isSel
+                                          ? "bg-teal-600 border-teal-600 text-white"
+                                          : "border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800"
+                                          }`}>
+                                          {isSel && <Check className="w-3 h-3 stroke-[3]" />}
+                                        </div>
+                                        <div className="flex-1 min-w-0">
+                                          <div className="flex items-center justify-between gap-2">
+                                            <span className={`text-xs font-bold truncate ${isSel ? "text-teal-900 dark:text-teal-200" : "text-slate-800 dark:text-slate-200"}`}>
+                                              {p.name}
+                                            </span>
+                                            <span className="text-[10px] text-slate-400 font-medium shrink-0">
+                                              {p.category}
+                                            </span>
+                                          </div>
+                                          {p.description && (
+                                            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                                              {p.description}
+                                            </p>
+                                          )}
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                              </div>
+
+                              <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px]">
+                                <span className="text-slate-500 dark:text-slate-400">
+                                  <strong>{activeProductIds.length}</strong> active product{activeProductIds.length === 1 ? "" : "s"}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setShowProductDropdown(false)}
+                                  className="font-bold text-teal-600 hover:text-teal-700 dark:text-teal-400 cursor-pointer"
+                                >
+                                  Done
+                                </button>
+                              </div>
+                            </div>
+                          </>
+                        )}
+                      </div>
+
+                      <div className="relative">
+                        <select
+                          value={selectedSeniority}
+                          onChange={(e) => setSelectedSeniority(e.target.value)}
+                          className="h-10 appearance-none bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl pl-3 pr-7 text-xs text-slate-700 dark:text-slate-300 font-medium focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 cursor-pointer"
+                        >
+                          <option value="all">All Seniorities</option>
+                          <option value="c_level">C-Level (CIO, CTO)</option>
+                          <option value="vp">VP Level</option>
+                          <option value="director">Director Level</option>
+                        </select>
+                        <ChevronDown className="w-3.5 h-3.5 text-slate-500 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
+                      </div>
+
+                      <div className="relative">
+                        <select
+                          value={selectedIndustry}
+                          onChange={(e) => setSelectedIndustry(e.target.value)}
+                          className="h-10 appearance-none bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl pl-3 pr-7 text-xs text-slate-700 dark:text-slate-300 font-medium focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 cursor-pointer"
+                        >
+                          <option value="all">All Industries</option>
+                          <option value="Software & SaaS">Software &amp; SaaS</option>
+                          <option value="Financial Services & FinTech">FinTech</option>
+                          <option value="Artificial Intelligence">AI</option>
+                          <option value="Logistics & Supply Chain">Logistics</option>
+                          <option value="Healthcare & MedTech">HealthTech</option>
+                        </select>
+                        <ChevronDown className="w-3.5 h-3.5 text-slate-500 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
                       </div>
                     </div>
-                  </>
-                )}
-              </div>
 
-              {/* Right Column: Stat Badges & Quick Action */}
-              <div className="flex items-center justify-between xl:justify-end gap-3 pt-2 xl:pt-0 border-t xl:border-t-0 border-slate-100 dark:border-slate-800 shrink-0">
-                <div className="flex items-center gap-2">
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
-                    <span className="text-slate-400">Matched Prospects:</span>
-                    <strong className="font-bold text-slate-900 dark:text-white">{prospects.length}</strong>
-                  </div>
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs bg-teal-50/70 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800">
-                    <span className="text-teal-600 dark:text-teal-400 font-medium">Unlocked:</span>
-                    <strong className="font-bold text-teal-900 dark:text-teal-200">{unlockedCount} / {prospects.length}</strong>
-                  </div>
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800">
-                    <span className="text-amber-600 dark:text-amber-400 font-medium">Signals:</span>
-                    <strong className="font-bold text-amber-900 dark:text-amber-200">{signals.length}</strong>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        onClick={handleBatchUnlock}
+                        disabled={loading}
+                        className="h-10 flex items-center gap-1.5 text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white px-4 rounded-xl transition-all shadow-xs disabled:opacity-50 cursor-pointer active:scale-98 whitespace-nowrap"
+                      >
+                        <Unlock className="w-3.5 h-3.5" />
+                        <span>Unlock All Filtered</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleBatchPushToCrm}
+                        disabled={loading}
+                        className="h-10 flex items-center gap-1.5 text-xs font-bold bg-slate-900 hover:bg-slate-800 dark:bg-[#097391] dark:hover:bg-[#075a72] text-white px-4 rounded-xl transition-all shadow-xs disabled:opacity-50 cursor-pointer active:scale-98 whitespace-nowrap"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        <span>Move All to CRM</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
-
-                <button
-                  onClick={handleBatchUnlock}
-                  disabled={loading}
-                  className="bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs px-4 py-2 rounded-lg transition-all shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 active:scale-98 shrink-0"
-                >
-                  <Unlock className="w-3.5 h-3.5" />
-                  <span>Unlock All ({prospects.length})</span>
-                </button>
-              </div>
+              )}
             </div>
           </div>
 
           {/* Main Dashboard Tabs & Table Area (Core Prospects Workspace) */}
-          <main className="flex-1 w-full max-w-[1700px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-6 flex flex-col gap-6">
-            {/* View Navigation Tabs */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-200 dark:border-slate-800">
-              <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 self-start">
-                <button
-                  onClick={() => setActiveTab("prospects")}
-                  className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer ${activeTab === "prospects"
-                    ? "bg-white dark:bg-slate-900 text-teal-700 dark:text-teal-400 shadow-xs border border-slate-200/60 dark:border-slate-700"
-                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                    }`}
-                >
-                  <span>Prospect Discovery &amp; Enrichment</span>
-                  <span className={`text-[10px] font-extrabold px-1.5 py-0.2 rounded-md ${activeTab === "prospects" ? "bg-teal-50 text-teal-700 border border-teal-200" : "bg-slate-200 text-slate-600"}`}>
-                    {prospects.length}
-                  </span>
-                </button>
-
-                <button
-                  onClick={() => setActiveTab("signals")}
-                  className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer ${activeTab === "signals"
-                    ? "bg-white dark:bg-slate-900 text-teal-700 dark:text-teal-400 shadow-xs border border-slate-200/60 dark:border-slate-700"
-                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                    }`}
-                >
-                  <span>Buying Signals Radar</span>
-                  <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded-md bg-amber-100 text-amber-900 border border-amber-200">
-                    {signals.length}
-                  </span>
-                </button>
-              </div>
-            </div>
-
+          <main className="flex-1 min-h-0 w-full max-w-[1700px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 pt-1 pb-5 flex flex-col gap-6">
             {/* TAB 1: PROSPECTS DISCOVERY & ENRICHMENT */}
             {activeTab === "prospects" && (
-              <div className="flex flex-col gap-4">
-                {/* Filter & Search Bar */}
-                <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-xs flex flex-wrap items-center justify-between gap-3 sm:gap-4">
-                  <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[280px]">
-                    <div className="relative flex-1 min-w-[240px]">
-                      <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Search by title, name, company, or tech (e.g. RevOps, Salesforce)..."
-                        className="w-full h-10 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl pl-10 pr-3.5 text-xs sm:text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 focus:bg-white transition-all"
-                      />
-                    </div>
-
-                    <select
-                      value={selectedSeniority}
-                      onChange={(e) => setSelectedSeniority(e.target.value)}
-                      className="h-10 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300 font-medium focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 cursor-pointer"
-                    >
-                      <option value="all">All Seniorities</option>
-                      <option value="c_level">C-Level (CIO, CTO)</option>
-                      <option value="vp">VP Level</option>
-                      <option value="director">Director Level</option>
-                    </select>
-
-                    <select
-                      value={selectedIndustry}
-                      onChange={(e) => setSelectedIndustry(e.target.value)}
-                      className="h-10 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300 font-medium focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 cursor-pointer"
-                    >
-                      <option value="all">All Industries</option>
-                      <option value="Software & SaaS">Software &amp; SaaS</option>
-                      <option value="Financial Services & FinTech">FinTech</option>
-                      <option value="Artificial Intelligence">AI</option>
-                      <option value="Logistics & Supply Chain">Logistics</option>
-                      <option value="Healthcare & MedTech">HealthTech</option>
-                    </select>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      onClick={handleBatchUnlock}
-                      disabled={loading}
-                      className="h-10 flex items-center gap-2 text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white px-4 rounded-xl transition-all shadow-xs disabled:opacity-50 cursor-pointer active:scale-98"
-                    >
-                      <Unlock className="w-3.5 h-3.5" />
-                      <span>Unlock All Filtered</span>
-                    </button>
-                  </div>
-                </div>
+              <div className="flex-1 min-h-0 flex flex-col gap-4">
 
                 {/* Prospects Table */}
-                <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs sm:text-sm text-slate-700 dark:text-slate-300">
-                      <thead className="bg-slate-50/90 dark:bg-slate-800/60 text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
+                <div className="flex-1 min-h-0 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs flex flex-col">
+                  <div className={`flex-1 min-h-0 overflow-auto ${embedded ? "" : "max-h-[calc(100vh-275px)]"}`}>
+                    <table className="w-full min-w-[980px] text-left text-xs sm:text-sm text-slate-700 dark:text-slate-300">
+                      <thead className="sticky top-0 z-20 bg-slate-50 dark:bg-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
                         <tr>
-                          <th className="px-2 py-3 w-10 text-center text-xs font-bold text-slate-400">#</th>
-                          <th className="px-3 py-3 text-xs font-bold text-slate-500 dark:text-slate-400">Prospect &amp; ICP Fit</th>
-                          <th className="px-3 py-3 text-xs font-bold text-slate-500 dark:text-slate-400">Company &amp; Industry</th>
-                          <th className="px-3 py-3 text-xs font-bold text-slate-500 dark:text-slate-400">Contact</th>
-                          <th className="px-2 py-3 w-[170px] text-center text-xs font-bold text-slate-500 dark:text-slate-400">Actions</th>
+                          <th className="px-4 py-3.5 w-16 whitespace-nowrap">
+                            <div className="flex items-center gap-2.5">
+                              <input
+                                type="checkbox"
+                                checked={prospects.length > 0 && selectedProspectIds.length === prospects.length}
+                                onChange={(e) => {
+                                  if (e.target.checked) {
+                                    setSelectedProspectIds(prospects.map((p) => p.id));
+                                  } else {
+                                    setSelectedProspectIds([]);
+                                  }
+                                }}
+                                className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                                aria-label="Select all prospects"
+                              />
+                              <span className="text-slate-400">#</span>
+                            </div>
+                          </th>
+                          <th className="px-4 py-3.5 whitespace-nowrap">Prospect</th>
+                          <th className="px-4 py-3.5 whitespace-nowrap">ICP Fit</th>
+                          <th className="px-4 py-3.5 whitespace-nowrap">Company</th>
+                          <th className="px-4 py-3.5 whitespace-nowrap">Contact Details</th>
+                          <th className="px-4 py-3.5 text-left whitespace-nowrap">Status &amp; Actions</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
@@ -2756,161 +2855,162 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
                           const icpScore = prospect.icpScore || 90;
                           const isFirstRows = idx < 4;
                           const tooltipPlacement = isFirstRows ? "top-full mt-2" : "bottom-full mb-2";
+                          const isSelected = selectedProspectIds.includes(prospect.id);
+                          const avatarThemes = [
+                            "bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800",
+                            "bg-teal-50 text-teal-700 border-teal-200/80 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800",
+                            "bg-cyan-50 text-cyan-700 border-cyan-200/80 dark:bg-cyan-950/60 dark:text-cyan-300 dark:border-cyan-800",
+                            "bg-indigo-50 text-indigo-700 border-indigo-200/80 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800"
+                          ];
+                          const avatarClass = avatarThemes[idx % avatarThemes.length];
 
                           return (
-                            <tr key={prospect.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
-                              {/* S.No Column */}
-                              <td className="px-2 py-3 text-center font-mono text-xs font-bold text-slate-400 dark:text-slate-500 align-middle w-10">
-                                {idx + 1}
+                            <tr
+                              key={prospect.id}
+                              onClick={() => setSelectedProspectDetail(prospect)}
+                              className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+                            >
+                              {/* Checkbox + S.No */}
+                              <td
+                                className="px-4 py-3.5 align-middle w-16"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <div className="flex items-center gap-2.5">
+                                  <input
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    onChange={() => {
+                                      setSelectedProspectIds((prev) =>
+                                        prev.includes(prospect.id)
+                                          ? prev.filter((id) => id !== prospect.id)
+                                          : [...prev, prospect.id]
+                                      );
+                                    }}
+                                    className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                                    aria-label={`Select ${prospect.fullName}`}
+                                  />
+                                  <span className="font-mono text-xs font-semibold text-slate-400 dark:text-slate-500">
+                                    {idx + 1}
+                                  </span>
+                                </div>
                               </td>
 
-                              {/* Prospect Column with ICP Match Badge - Strictly 2 Rows */}
-                              <td className="px-3 py-3 align-middle">
-                                <div className="flex items-center gap-2.5">
-                                  <div className="w-8 h-8 rounded-lg bg-teal-50 dark:bg-teal-950/60 border border-teal-200/90 dark:border-teal-800 flex items-center justify-center font-bold text-teal-700 dark:text-teal-300 text-xs shrink-0 shadow-2xs">
+                              {/* Prospect Column */}
+                              <td className="px-4 py-3.5 align-middle">
+                                <div className="flex items-center gap-3">
+                                  <div className={`w-9 h-9 rounded-xl border flex items-center justify-center font-bold text-xs shrink-0 ${avatarClass}`}>
                                     {prospect.firstName[0]}{prospect.lastName[0]}
                                   </div>
-                                  <div className="min-w-0 flex-1 flex flex-col justify-center">
-                                    {/* ROW 1: Name, LinkedIn, ICP Fit Badge */}
+                                  <div className="min-w-0 flex flex-col justify-center">
                                     <div className="flex items-center gap-1.5 flex-nowrap">
-                                      <span className="font-bold text-slate-900 dark:text-white text-xs sm:text-sm whitespace-nowrap truncate max-w-[120px]">
+                                      <span className="font-bold text-slate-900 dark:text-white text-xs sm:text-sm whitespace-nowrap truncate max-w-[165px]">
                                         {prospect.fullName}
                                       </span>
                                       <a
                                         href={prospect.linkedinUrl}
                                         target="_blank"
                                         rel="noreferrer"
-                                        className="text-slate-400 hover:text-teal-600 transition-colors shrink-0"
+                                        onClick={(e) => e.stopPropagation()}
+                                        className="text-[#0A66C2] hover:opacity-80 transition-opacity shrink-0"
                                         title="View LinkedIn Profile"
                                       >
-                                        <LinkedInIcon className="w-3 h-3" />
+                                        <LinkedInIcon className="w-3.5 h-3.5" />
                                       </a>
-
-                                      {/* Smart ICP Fit Badge */}
-                                      <span
-                                        className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-md border bg-teal-50 text-teal-700 dark:bg-teal-950/70 dark:text-teal-300 border-teal-200 dark:border-teal-800 shrink-0 whitespace-nowrap"
-                                      >
-                                        🎯 {icpScore}% ICP
-                                      </span>
                                     </div>
-
-                                    {/* ROW 2: Title, Location, and Hover Tooltip Icon for remaining ICP criteria */}
-                                    <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 font-medium mt-0.5 flex-nowrap">
-                                      <span className="truncate max-w-[110px] font-semibold text-slate-700 dark:text-slate-200" title={prospect.title}>
+                                    <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex-nowrap">
+                                      <span className="truncate max-w-[130px] font-medium text-slate-600 dark:text-slate-300" title={prospect.title}>
                                         {prospect.title}
                                       </span>
                                       <span className="text-slate-300 dark:text-slate-600 text-[10px] shrink-0">•</span>
-                                      <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[95px] shrink-0">
-                                        <MapPin className="w-2.5 h-2.5 text-slate-400 shrink-0" />
+                                      <span className="inline-flex items-center gap-1 text-[11px] text-slate-400 dark:text-slate-400 truncate max-w-[130px] shrink-0">
+                                        <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
                                         <span className="truncate">{prospect.location}</span>
                                       </span>
-
-                                      {/* Hover tooltip icon showing full ICP breakdown */}
-                                      <div className="relative group inline-flex items-center shrink-0">
-                                        <div
-                                          className="w-3.5 h-3.5 rounded-full bg-slate-100 hover:bg-teal-50 dark:bg-slate-800 dark:hover:bg-teal-950 text-slate-400 hover:text-teal-600 dark:hover:text-teal-400 flex items-center justify-center transition-colors cursor-pointer"
-                                          title="Hover to view ICP match details"
-                                        >
-                                          <Info className="w-2.5 h-2.5" />
-                                        </div>
-                                        <div className={`hidden group-hover:flex absolute left-0 ${tooltipPlacement} z-[60] w-64 p-3 bg-slate-900 text-white text-xs rounded-xl shadow-2xl flex-col gap-1.5 pointer-events-none animate-in fade-in zoom-in-95 duration-150 border border-slate-700`}>
-                                          <div className="font-bold text-[11px] text-teal-300 flex items-center gap-1">
-                                            <Target className="w-3.5 h-3.5 text-teal-400" />
-                                            <span>ICP Match Breakdown ({icpScore}%)</span>
-                                          </div>
-                                          <div className="flex flex-col gap-1 text-[11px] text-slate-200 mt-0.5">
-                                            {prospect.icpReason.split('•').map((part, pIdx) => (
-                                              <div key={pIdx} className="flex items-start gap-1.5">
-                                                <span className="text-teal-400 font-bold shrink-0">✓</span>
-                                                <span className="leading-tight">{part.trim()}</span>
-                                              </div>
-                                            ))}
-                                          </div>
-                                        </div>
-                                      </div>
                                     </div>
                                   </div>
                                 </div>
                               </td>
 
-                              {/* Company Column - Strictly 2 Rows */}
-                              <td className="px-3 py-3 align-middle">
-                                <div className="flex flex-col justify-center">
-                                  {/* ROW 1: Company Name & Size */}
-                                  <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white text-xs sm:text-sm flex-nowrap">
-                                    <Building2 className="w-3 h-3 text-teal-600 shrink-0" />
-                                    <span className="truncate max-w-[110px]">{prospect.company.name}</span>
-                                    <span className="text-[9px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-1 py-0.2 rounded border border-slate-200 dark:border-slate-700 shrink-0 whitespace-nowrap">
-                                      {prospect.company.size} emp
-                                    </span>
-                                  </div>
-
-                                  {/* ROW 2: Industry & Hover Funding Icon */}
-                                  <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5 flex-nowrap">
-                                    <span className="truncate max-w-[100px] text-xs">{prospect.company.industry}</span>
-                                    {prospect.company.funding && (
-                                      <div className="relative group inline-flex items-center shrink-0">
-                                        <div
-                                          className="inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 transition-colors cursor-pointer"
-                                          title="Hover to view funding details"
-                                        >
-                                          <Zap className="w-2.5 h-2.5 text-amber-500 shrink-0" />
-                                          <span>Funding</span>
+                              {/* ICP Fit Column */}
+                              <td className="px-4 py-3.5 align-middle">
+                                <div className="relative group inline-flex items-center">
+                                  <span className="text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-300 cursor-default">
+                                    {icpScore}%
+                                  </span>
+                                  <div className={`hidden group-hover:flex absolute left-0 ${tooltipPlacement} z-[60] w-64 p-3 bg-white text-slate-900 text-xs rounded-xl shadow-xl flex-col gap-1.5 pointer-events-none animate-in fade-in zoom-in-95 duration-150 border border-slate-200`}>
+                                    <div className="font-bold text-[11px] text-emerald-700 flex items-center gap-1">
+                                      <Target className="w-3.5 h-3.5 text-emerald-600" />
+                                      <span>ICP Match Breakdown ({icpScore}%)</span>
+                                    </div>
+                                    <div className="flex flex-col gap-1 text-[11px] text-slate-700 mt-0.5">
+                                      {prospect.icpReason.split('•').map((part, pIdx) => (
+                                        <div key={pIdx} className="flex items-start gap-1.5">
+                                          <span className="text-emerald-600 font-bold shrink-0">✓</span>
+                                          <span className="leading-tight">{part.trim()}</span>
                                         </div>
-                                        <div className={`hidden group-hover:flex absolute left-0 ${tooltipPlacement} z-[60] w-52 p-2.5 bg-slate-900 text-white text-xs rounded-xl shadow-2xl flex-col gap-1 pointer-events-none animate-in fade-in zoom-in-95 duration-150 border border-slate-700`}>
-                                          <div className="font-bold text-[11px] text-teal-300 flex items-center gap-1">
-                                            <Zap className="w-3 h-3 text-amber-400" />
-                                            <span>Funding Details</span>
-                                          </div>
-                                          <p className="text-[11px] text-slate-200 leading-tight">
-                                            Stage: <strong className="text-white">{prospect.company.funding.stage}</strong>
-                                          </p>
-                                          <p className="text-[11px] text-slate-200 leading-tight">
-                                            Raised: <strong className="text-teal-300">{prospect.company.funding.amount}</strong>
-                                          </p>
-                                        </div>
-                                      </div>
-                                    )}
+                                      ))}
+                                    </div>
                                   </div>
                                 </div>
                               </td>
 
-                              {/* Contact Info (Waterfall Locked/Unlocked) */}
-                              <td className="px-3 py-3 align-middle">
+                              {/* Company Column */}
+                              <td className="px-4 py-3.5 align-middle">
+                                <div className="flex items-center gap-3">
+                                  <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 flex items-center justify-center shrink-0">
+                                    <Building2 className="w-4 h-4 text-slate-500 dark:text-slate-400" />
+                                  </div>
+                                  <div className="min-w-0 flex flex-col justify-center">
+                                    <span className="font-bold text-slate-900 dark:text-white text-xs sm:text-sm truncate max-w-[165px]">
+                                      {prospect.company.name}
+                                    </span>
+                                    <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5 flex-nowrap">
+                                      <span className="truncate max-w-[105px] text-[11px]">{prospect.company.industry}</span>
+                                      <span className="text-slate-300 dark:text-slate-600 text-[10px] shrink-0">•</span>
+                                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-1.5 py-0.5 rounded border border-slate-200/80 dark:border-slate-700 shrink-0 whitespace-nowrap">
+                                        <Users className="w-2.5 h-2.5 text-slate-400" />
+                                        {prospect.company.size} emp
+                                      </span>
+                                    </div>
+                                  </div>
+                                </div>
+                              </td>
+
+                              {/* Contact Details */}
+                              <td className="px-4 py-3.5 align-middle">
                                 <div className="flex flex-col gap-1">
-                                  {/* Work Email */}
                                   <div className="flex items-center gap-1.5 text-xs">
-                                    <Mail className="w-3 h-3 text-slate-400 shrink-0" />
-                                    <span className={isUnlocked ? "font-mono font-medium text-slate-900 dark:text-white text-[11px] truncate max-w-[125px]" : "font-mono text-slate-400 text-[11px] truncate max-w-[125px]"}>
+                                    <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                    <span className={isUnlocked ? "font-medium text-slate-700 dark:text-slate-200 text-xs truncate max-w-[210px]" : "text-slate-400 text-xs truncate max-w-[185px]"}>
                                       {prospect.contact.workEmail}
                                     </span>
-                                    {isUnlocked ? (
-                                      <span className="text-[9px] bg-teal-50 dark:bg-teal-950 text-teal-700 dark:text-teal-400 font-bold px-1.5 py-0.2 rounded border border-teal-200 dark:border-teal-800 shrink-0 whitespace-nowrap">
-                                        {prospect.contact.deliverabilityScore}% Valid
-                                      </span>
-                                    ) : (
-                                      <span className="text-[9px] bg-slate-100 dark:bg-slate-800 text-slate-500 font-medium px-1.5 py-0.2 rounded flex items-center gap-0.5 border border-slate-200 dark:border-slate-700 shrink-0 whitespace-nowrap">
-                                        <Lock className="w-2 h-2" /> Locked
+                                    {!isUnlocked && (
+                                      <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-500 font-medium px-1.5 py-0.5 rounded flex items-center gap-0.5 border border-slate-200 dark:border-slate-700 shrink-0 whitespace-nowrap">
+                                        <Lock className="w-2.5 h-2.5" /> Locked
                                       </span>
                                     )}
                                   </div>
 
-                                  {/* Phone */}
                                   <div className="flex items-center gap-1.5 text-xs">
-                                    <Phone className="w-3 h-3 text-slate-400 shrink-0" />
-                                    <span className={isUnlocked ? "font-mono font-medium text-slate-900 dark:text-white text-[11px]" : "font-mono text-slate-400 text-[11px]"}>
+                                    <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                    <span className={isUnlocked ? "font-medium text-slate-700 dark:text-slate-200 text-xs" : "text-slate-400 text-xs"}>
                                       {prospect.contact.phone}
                                     </span>
                                     {isUnlocked && (
-                                      <span className="text-[9px] text-slate-500">({prospect.contact.phoneType})</span>
+                                      <span className="text-[10px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 px-1.5 py-0.5 rounded">
+                                        {prospect.contact.phoneType}
+                                      </span>
                                     )}
                                   </div>
                                 </div>
                               </td>
 
-                              {/* Actions - Strictly 1 Row, Balanced Center Alignment */}
-                              <td className="px-2 py-3 align-middle text-center whitespace-nowrap w-[170px]">
-                                <div className="flex items-center justify-center gap-1.5 flex-nowrap whitespace-nowrap">
+                              {/* Status & Actions */}
+                              <td
+                                className="px-4 py-3.5 align-middle text-left whitespace-nowrap"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <div className="flex items-center justify-start gap-2 flex-nowrap whitespace-nowrap">
                                   {!isUnlocked ? (
                                     <button
                                       onClick={() => handleEnrich(prospect.id)}
@@ -2926,16 +3026,15 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
                                       <span className="whitespace-nowrap">Unlock</span>
                                     </button>
                                   ) : (
-                                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 px-2 py-1.5 rounded-lg border border-teal-200 dark:border-teal-800 whitespace-nowrap shrink-0">
-                                      <Check className="w-2.5 h-2.5 stroke-[3]" /> <span className="whitespace-nowrap">Enriched</span>
+                                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 whitespace-nowrap shrink-0">
+                                      <Check className="w-3 h-3 stroke-[2.5]" /> <span className="whitespace-nowrap">Enriched</span>
                                     </span>
                                   )}
 
-                                  {/* Push to CRM Button */}
                                   <button
                                     onClick={() => handlePushToCrm(prospect)}
                                     disabled={pushingId === prospect.id}
-                                    className={`inline-flex items-center gap-1 text-[11px] px-2 py-1.5 rounded-lg transition-all border shadow-2xs cursor-pointer active:scale-95 whitespace-nowrap shrink-0 ${isSynced
+                                    className={`inline-flex items-center gap-1 text-[11px] px-2.5 py-1.5 rounded-lg transition-all border shadow-2xs cursor-pointer active:scale-95 whitespace-nowrap shrink-0 ${isSynced
                                       ? "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 font-semibold"
                                       : "bg-slate-900 hover:bg-slate-800 dark:bg-[#097391] dark:hover:bg-[#075a72] text-white border-slate-900 dark:border-[#097391] font-bold"
                                       }`}
@@ -2961,6 +3060,350 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
                 </div>
               </div>
             )}
+
+            {/* White-Themed Prospect Full Detail Card Modal */}
+            {selectedProspectDetail && (() => {
+              const p =
+                prospects.find((item) => item.id === selectedProspectDetail.id) ||
+                selectedProspectDetail;
+              const pUnlocked = Boolean(p.contact?.isUnlocked);
+              const pSynced = Boolean(p.crmStatus?.isSynced);
+
+              return (
+                <div
+                  className="fixed inset-0 z-[70] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+                  onClick={() => setSelectedProspectDetail(null)}
+                >
+                  <div
+                    className="w-full max-w-2xl bg-white text-slate-900 border border-slate-200 rounded-2xl shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-150"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {/* Header */}
+                    <div className="px-6 py-5 border-b border-slate-100 flex items-start justify-between gap-4 bg-white">
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <div className="w-12 h-12 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-sm flex items-center justify-center shrink-0">
+                          {p.firstName?.[0]}{p.lastName?.[0]}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h3 className="text-lg font-extrabold text-slate-900 truncate">
+                              {p.fullName}
+                            </h3>
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
+                              {p.icpScore || 90}% ICP Fit
+                            </span>
+                            {p.linkedinUrl && (
+                              <a
+                                href={p.linkedinUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#0A66C2] hover:underline"
+                              >
+                                <LinkedInIcon className="w-3.5 h-3.5" />
+                                <span>LinkedIn</span>
+                              </a>
+                            )}
+                          </div>
+                          <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                            {p.title}
+                            {p.seniority ? ` · ${p.seniority}` : ""}
+                            {p.location ? ` · ${p.location}` : ""}
+                          </p>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setSelectedProspectDetail(null)}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+                        aria-label="Close prospect detail card"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {/* Body */}
+                    <div className="p-6 space-y-5 bg-white max-h-[75vh] overflow-y-auto">
+                      {/* Summary Metrics Strip */}
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                        <div className="rounded-xl border border-slate-200 p-3 bg-slate-50/70">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                            Prospect ID
+                          </span>
+                          <span className="font-mono font-bold text-slate-800 mt-0.5 block">
+                            {p.id}
+                          </span>
+                        </div>
+                        <div className="rounded-xl border border-slate-200 p-3 bg-slate-50/70">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                            Department / Level
+                          </span>
+                          <span className="font-bold text-slate-800 mt-0.5 block capitalize">
+                            {p.department || "Executive"} · {p.seniority || "Leader"}
+                          </span>
+                        </div>
+                        <div className="rounded-xl border border-slate-200 p-3 bg-slate-50/70">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                            Lead Status
+                          </span>
+                          <span className="font-bold text-slate-800 mt-0.5 block">
+                            {p.status || "New"}
+                          </span>
+                        </div>
+                        <div className="rounded-xl border border-slate-200 p-3 bg-slate-50/70">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                            Location
+                          </span>
+                          <span className="font-bold text-slate-800 mt-0.5 block">
+                            {p.city || p.location || "N/A"}{p.country ? `, ${p.country}` : ""}
+                          </span>
+                        </div>
+                      </div>
+
+                      {p.bio && (
+                        <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-3.5 text-xs text-slate-700 leading-relaxed">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                            Executive Bio
+                          </span>
+                          {p.bio}
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        {/* Contact Card */}
+                        <div className="rounded-xl border border-slate-200 p-4 bg-white space-y-2.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                              Contact Waterfall Details
+                            </span>
+                            {pUnlocked ? (
+                              <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                                Enriched
+                              </span>
+                            ) : (
+                              <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
+                                Locked
+                              </span>
+                            )}
+                          </div>
+                          <div className="space-y-1.5 text-xs">
+                            <div className="flex items-center gap-2 text-slate-700">
+                              <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                              <span className="font-medium break-all">
+                                {p.contact?.workEmail || "Not available"}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 text-slate-700">
+                              <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                              <span className="font-medium">
+                                {p.contact?.phone || "Not available"}
+                              </span>
+                              {pUnlocked && p.contact?.phoneType && (
+                                <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">
+                                  {p.contact.phoneType}
+                                </span>
+                              )}
+                            </div>
+                            <div className="pt-1 border-t border-slate-100 grid grid-cols-2 gap-2 text-[11px] text-slate-600">
+                              <span>
+                                Email Status: <strong className="text-slate-800">{p.contact?.emailStatus || "verified"}</strong>
+                              </span>
+                              <span>
+                                Phone Status: <strong className="text-slate-800">{p.contact?.phoneStatus || "valid"}</strong>
+                              </span>
+                              <span>
+                                Deliverability: <strong className="text-emerald-700">{p.contact?.deliverabilityScore || 92}%</strong>
+                              </span>
+                              {p.contact?.enrichedAt && (
+                                <span>
+                                  Enriched: <strong className="text-slate-800">{new Date(p.contact.enrichedAt).toLocaleDateString()}</strong>
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Company Card */}
+                        <div className="rounded-xl border border-slate-200 p-4 bg-white space-y-2.5">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
+                            Company &amp; Firmographics
+                          </span>
+                          <div className="space-y-1.5 text-xs text-slate-700">
+                            <p className="font-bold text-sm text-slate-900">
+                              {p.company?.name}
+                            </p>
+                            <p className="text-slate-600">
+                              Industry: <strong className="text-slate-800">{p.company?.industry || "N/A"}</strong>
+                            </p>
+                            <p className="text-slate-600">
+                              Size: <strong className="text-slate-800">{p.company?.size || "N/A"} emp</strong>
+                              {p.company?.headcount ? ` (${p.company.headcount} headcount)` : ""}
+                            </p>
+                            {p.company?.headquarters && (
+                              <p className="text-slate-600">
+                                HQ: <strong className="text-slate-800">{p.company.headquarters}</strong>
+                              </p>
+                            )}
+                            {p.company?.website && (
+                              <a
+                                href={p.company.website}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-[#097391] hover:underline font-medium"
+                              >
+                                <Globe className="w-3 h-3" />
+                                <span>{p.company.domain || p.company.website}</span>
+                              </a>
+                            )}
+                            {p.company?.funding && (
+                              <p className="text-amber-700 font-semibold">
+                                Funding: {p.company.funding.stage} ({p.company.funding.amount})
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Intent, Lead Source & CRM Sync Info */}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                        <div className="rounded-xl border border-slate-200 p-3.5 bg-white">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
+                            Intent Signal
+                          </span>
+                          <p className="font-semibold text-slate-800">{p.intentSignal || "None detected"}</p>
+                        </div>
+                        <div className="rounded-xl border border-slate-200 p-3.5 bg-white">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
+                            Lead Source
+                          </span>
+                          <p className="font-semibold text-slate-800">{p.leadSource || "PiBi Prospect AI"}</p>
+                        </div>
+                        <div className="rounded-xl border border-slate-200 p-3.5 bg-white">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
+                            CRM Sync Record
+                          </span>
+                          <p className="font-semibold text-slate-800">
+                            {pSynced ? `Synced (${p.crmStatus?.syncedLeadId || "CRM"})` : "Not Synced"}
+                          </p>
+                          {p.crmStatus?.syncedAt && (
+                            <p className="text-[11px] text-slate-500 mt-0.5">
+                              {new Date(p.crmStatus.syncedAt).toLocaleString()}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Matching Buying Signals for this Prospect / Company */}
+                      {(() => {
+                        const prospectSignals = signals.filter(
+                          (s) => s.prospect?.id === p.id || s.company?.name === p.company?.name
+                        );
+                        if (prospectSignals.length === 0) return null;
+                        return (
+                          <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-4 space-y-2">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800 block">
+                              Active Buying Signals ({prospectSignals.length})
+                            </span>
+                            <div className="space-y-2">
+                              {prospectSignals.map((sig) => (
+                                <div key={sig.id} className="rounded-lg bg-white border border-amber-200/70 p-2.5 text-xs">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-bold text-slate-900">{sig.title}</span>
+                                    <span className="text-[10px] font-semibold text-amber-700 bg-amber-100 px-2 py-0.5 rounded">
+                                      {sig.date}
+                                    </span>
+                                  </div>
+                                  {sig.description && (
+                                    <p className="text-slate-600 mt-1">{sig.description}</p>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })()}
+
+                      {/* Tech Stack */}
+                      {Array.isArray(p.company?.techStack) && p.company.techStack.length > 0 && (
+                        <div className="rounded-xl border border-slate-200 p-4 bg-white">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-2">
+                            Tech Stack
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {p.company.techStack.map((tech, tIdx) => (
+                              <span
+                                key={tIdx}
+                                className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-medium border border-slate-200/70"
+                              >
+                                {tech}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* ICP Match Breakdown */}
+                      {p.icpReason && (
+                        <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-4">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 block mb-2">
+                            ICP Match Breakdown
+                          </span>
+                          <div className="flex flex-wrap gap-2">
+                            {p.icpReason.split("•").map((part, idx) => (
+                              <span
+                                key={idx}
+                                className="inline-flex items-center gap-1 text-xs text-slate-700 bg-white border border-emerald-200/70 px-2.5 py-1 rounded-lg"
+                              >
+                                <Check className="w-3 h-3 text-emerald-600" />
+                                {part.trim()}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Footer */}
+                    <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between gap-3">
+                      <span className="text-xs text-slate-500">
+                        {pSynced ? "Synced to CRM" : "Not yet pushed to CRM"}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        {!pUnlocked && (
+                          <button
+                            type="button"
+                            onClick={() => handleEnrich(p.id)}
+                            disabled={enrichingId === p.id}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#097391] hover:bg-[#075a72] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                          >
+                            <Unlock className="w-3.5 h-3.5" />
+                            <span>{enrichingId === p.id ? "Unlocking..." : "Unlock Contact"}</span>
+                          </button>
+                        )}
+                        {!pSynced && (
+                          <button
+                            type="button"
+                            onClick={() => handlePushToCrm(p)}
+                            disabled={pushingId === p.id}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                            <span>{pushingId === p.id ? "Pushing..." : "Push CRM"}</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setSelectedProspectDetail(null)}
+                          className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+                        >
+                          Close
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* TAB 2: BUYING SIGNALS RADAR */}
             {activeTab === "signals" && (
@@ -3246,6 +3689,31 @@ export default function ProspectingHubDashboard({ initialView = "landing" }) {
               Done
             </button>
           </div>
+        </div>
+      )}
+
+      {/* TOAST FEEDBACK: GENERAL NOTIFICATION */}
+      {toastNotification && (
+        <div
+          className={`fixed bottom-6 right-6 max-w-sm w-full rounded-xl px-4 py-3 shadow-xl z-[80] border flex items-center gap-2.5 text-xs font-semibold animate-in slide-in-from-bottom duration-200 ${
+            toastNotification.type === "error"
+              ? "bg-red-50 border-red-200 text-red-700"
+              : "bg-white border-emerald-200 text-slate-900"
+          }`}
+        >
+          {toastNotification.type === "error" ? (
+            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          )}
+          <span className="flex-1">{toastNotification.message}</span>
+          <button
+            type="button"
+            onClick={() => setToastNotification(null)}
+            className="text-slate-400 hover:text-slate-700 p-0.5 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
 
