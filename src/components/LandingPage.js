@@ -25,7 +25,6 @@ import {
   Lock,
   Unlock,
   Check,
-  RotateCcw,
   BookOpen,
   Code,
   Settings,
@@ -173,6 +172,11 @@ const RESEARCH_AVATARS = [
 export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMode = false }) {
   const router = useRouter();
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+  const [websiteUrl, setWebsiteUrl] = useState("");
+  const [urlSuggestions, setUrlSuggestions] = useState([]);
+  const [showUrlDropdown, setShowUrlDropdown] = useState(false);
+  const [activeSuggestionIdx, setActiveSuggestionIdx] = useState(-1);
+  const urlSearchWrapperRef = useRef(null);
   const [activeWorkflowCard, setActiveWorkflowCard] = useState(0);
   const [selectedOrbitCompanyId, setSelectedOrbitCompanyId] = useState("convin");
   const orbitStageRef = useRef(null);
@@ -235,6 +239,49 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
 
   const activeOrbitCompany =
     ORBIT_COMPANIES.find((c) => c.id === selectedOrbitCompanyId) || ORBIT_COMPANIES[2];
+
+  useEffect(() => {
+    const q = websiteUrl.trim();
+    if (q.length < 1) {
+      return;
+    }
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/v1/explore/suggest?q=${encodeURIComponent(q)}`);
+        const json = await res.json();
+        if (active && json.success && Array.isArray(json.suggestions)) {
+          setUrlSuggestions(json.suggestions);
+          setActiveSuggestionIdx(-1);
+        }
+      } catch {
+        // ignore autocomplete network error
+      }
+    }, 180);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [websiteUrl]);
+
+  useEffect(() => {
+    const handleOutsideClick = (e) => {
+      if (
+        urlSearchWrapperRef.current &&
+        !urlSearchWrapperRef.current.contains(e.target)
+      ) {
+        setShowUrlDropdown(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, []);
+
+  const handleSelectWebsiteSuggestion = (domain) => {
+    setWebsiteUrl(domain);
+    setShowUrlDropdown(false);
+    router.push(`/explore?url=${encodeURIComponent(domain)}`);
+  };
 
   // Recompute wave string anchor points between the glowing selected company and Account Research panel
   useEffect(() => {
@@ -431,8 +478,108 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
                 A unified platform that connects autonomous prospect discovery, waterfall enrichment, and multi-angle AI outreach into one powerful system. Scale faster and stay profitable.
               </p>
 
+              {/* Explee-Style Website URL Search Bar + Live Autocomplete Dropdown */}
+              <div ref={urlSearchWrapperRef} className="mt-7 max-w-md relative z-30">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (
+                      showUrlDropdown &&
+                      activeSuggestionIdx >= 0 &&
+                      urlSuggestions[activeSuggestionIdx]
+                    ) {
+                      handleSelectWebsiteSuggestion(urlSuggestions[activeSuggestionIdx].domain);
+                      return;
+                    }
+                    const cleaned = websiteUrl.trim();
+                    if (!cleaned) return;
+                    setShowUrlDropdown(false);
+                    router.push(`/explore?url=${encodeURIComponent(cleaned)}`);
+                  }}
+                >
+                  <div className="flex items-center rounded-xl border-2 border-[#0f172a] bg-white p-1.5 shadow-[0_10px_30px_rgba(15,23,42,0.06)] focus-within:border-[#059669] transition-colors">
+                    <input
+                      type="text"
+                      value={websiteUrl}
+                      onFocus={() => {
+                        if (websiteUrl.trim().length >= 1) setShowUrlDropdown(true);
+                      }}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setWebsiteUrl(val);
+                        if (val.trim().length >= 1) {
+                          setShowUrlDropdown(true);
+                        } else {
+                          setShowUrlDropdown(false);
+                          setUrlSuggestions([]);
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (!showUrlDropdown || urlSuggestions.length === 0) return;
+                        if (e.key === "ArrowDown") {
+                          e.preventDefault();
+                          setActiveSuggestionIdx((prev) =>
+                            prev < urlSuggestions.length - 1 ? prev + 1 : 0
+                          );
+                        } else if (e.key === "ArrowUp") {
+                          e.preventDefault();
+                          setActiveSuggestionIdx((prev) =>
+                            prev > 0 ? prev - 1 : urlSuggestions.length - 1
+                          );
+                        } else if (e.key === "Escape") {
+                          setShowUrlDropdown(false);
+                        }
+                      }}
+                      placeholder="Paste your website, e.g., pibitech.com"
+                      className="flex-1 bg-transparent px-3.5 py-2 text-sm text-[#0f172a] placeholder:text-slate-400 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      aria-label="Analyze website"
+                      className="w-10 h-10 rounded-lg bg-slate-100 hover:bg-[#059669] text-slate-600 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                    >
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </form>
+
+                {showUrlDropdown && urlSuggestions.length > 0 && (
+                  <div className="absolute left-0 right-0 mt-1.5 rounded-xl border border-slate-200 bg-white shadow-2xl overflow-hidden divide-y divide-slate-100">
+                    {urlSuggestions.map((item, idx) => {
+                      const isActive = idx === activeSuggestionIdx;
+                      return (
+                        <button
+                          key={item.domain}
+                          type="button"
+                          onClick={() => handleSelectWebsiteSuggestion(item.domain)}
+                          className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors cursor-pointer ${isActive ? "bg-slate-100" : "hover:bg-slate-50"
+                            }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <img
+                              src={item.logo}
+                              alt={item.name}
+                              className="w-5 h-5 rounded object-contain shrink-0 bg-white border border-slate-100"
+                            />
+                            <span className="text-xs sm:text-sm font-bold text-[#0f172a] shrink-0">
+                              {item.name}
+                            </span>
+                            <span className="text-xs text-slate-400 truncate">
+                              {item.description}
+                            </span>
+                          </div>
+                          <span className="text-xs text-slate-400 font-mono shrink-0">
+                            {item.domain}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
               {/* Hero CTAs */}
-              <div className="mt-8 flex flex-wrap items-center gap-4">
+              <div className="mt-6 flex flex-wrap items-center gap-4">
                 <button
                   onClick={onLaunchProspectAI}
                   className="inline-flex items-center justify-center gap-2.5 rounded-full bg-[#097391] hover:bg-[#075f78] text-white px-7 py-3.5 text-sm sm:text-base font-bold shadow-lg shadow-[#097391]/25 transition-all hover:scale-[1.02] cursor-pointer active:scale-95"
@@ -446,7 +593,7 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
                   className="inline-flex items-center justify-center gap-2.5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 px-7 py-3.5 text-[#0f172a] text-sm sm:text-base font-bold shadow-2xs transition-all hover:border-slate-300 cursor-pointer active:scale-95"
                 >
                   <Zap className="w-4 h-4 text-orange-500 fill-orange-500" />
-                  <span>Explore Live Hub</span>
+                  <span>Explore</span>
                 </button>
               </div>
 
@@ -1043,18 +1190,6 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
             <p className="mt-4 text-base md:text-lg text-slate-600 font-medium">
               Designed for revenue leaders, founders, and SDR teams who want predictable pipeline without complexity.
             </p>
-
-            {/* Replay Sequence Button */}
-            <div className="mt-5 flex items-center justify-center">
-              <button
-                type="button"
-                onClick={startStepSequence}
-                className="w-10 h-10 rounded-xl bg-[#059669]/10 hover:bg-[#059669]/20 text-[#059669] border border-[#059669]/20 transition-all flex items-center justify-center cursor-pointer shadow-xs active:scale-95"
-                title="Replay sequence"
-              >
-                <RotateCcw className="w-4 h-4 stroke-[2.5]" />
-              </button>
-            </div>
           </div>
 
           {/* 3 Step Cards */}
@@ -1062,32 +1197,19 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
 
             {/* Step 1 */}
             <div
-              className={`relative rounded-3xl p-7 sm:p-8 border-2 transition-all duration-700 flex flex-col justify-between overflow-hidden ${activeStep === 1
-                ? "bg-gradient-to-b from-teal-50 via-white to-teal-50/50 border-teal-500 ring-4 ring-teal-500/20 shadow-xl shadow-teal-600/15 scale-[1.02] z-10"
-                : "bg-white/95 border-teal-300/80 shadow-sm hover:border-teal-400 hover:shadow-md"
+              className={`relative rounded-3xl p-7 sm:p-8 border transition-all duration-500 ease-out flex flex-col justify-between overflow-hidden ${activeStep === 1
+                ? "bg-white border-[#097391] shadow-lg shadow-[#097391]/10"
+                : "bg-white border-slate-200/90 shadow-sm hover:border-[#097391]/50 hover:shadow-md"
                 }`}
             >
-              {/* Progress Line on active reveal */}
-              {activeStep === 1 && (
-                <div className="absolute top-0 left-0 right-0 h-1.5 overflow-hidden bg-teal-100">
-                  <div className="h-full bg-gradient-to-r from-teal-500 to-emerald-500 w-full animate-pulse" />
-                </div>
-              )}
-
               <div>
                 <div className="flex items-center justify-between mb-5">
-                  <div className="relative">
-                    {activeStep === 1 && (
-                      <span className="absolute -inset-1 rounded-2xl bg-teal-400/40 animate-ping" />
-                    )}
-                    <div className="w-12 h-12 rounded-2xl font-black text-xl flex items-center justify-center bg-[#097391] text-white shadow-md shadow-[#097391]/30 ring-4 ring-[#097391]/15">
-                      1
-                    </div>
+                  <div className="w-12 h-12 rounded-2xl font-black text-xl flex items-center justify-center bg-[#097391] text-white shadow-sm shadow-[#097391]/25">
+                    1
                   </div>
 
-                  <span className="text-[11px] font-black tracking-widest uppercase px-3 py-1 rounded-full border bg-teal-600 text-white border-teal-700 shadow-2xs flex items-center gap-1.5">
-                    {activeStep === 1 && <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
-                    <span>Step 01</span>
+                  <span className="text-[11px] font-black tracking-widest uppercase px-3 py-1 rounded-full border bg-[#e6f4f1] text-[#097391] border-[#097391]/20">
+                    Step 01
                   </span>
                 </div>
 
@@ -1113,35 +1235,22 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
 
             {/* Step 2 */}
             <div
-              className={`relative rounded-3xl p-7 sm:p-8 border-2 transition-all duration-700 flex flex-col justify-between overflow-hidden ${revealedCount >= 2
-                ? "opacity-100 translate-y-0 scale-100 " +
+              className={`relative rounded-3xl p-7 sm:p-8 border transition-all duration-500 ease-out flex flex-col justify-between overflow-hidden ${revealedCount >= 2
+                ? "opacity-100 translate-y-0 " +
                 (activeStep === 2
-                  ? "bg-gradient-to-b from-teal-50 via-white to-teal-50/50 border-teal-500 ring-4 ring-teal-500/20 shadow-xl shadow-teal-600/15 scale-[1.02] z-10"
-                  : "bg-white/95 border-teal-300/80 shadow-sm hover:border-teal-400 hover:shadow-md")
-                : "opacity-0 translate-y-8 scale-90 pointer-events-none invisible md:visible"
+                  ? "bg-white border-[#097391] shadow-lg shadow-[#097391]/10"
+                  : "bg-white border-slate-200/90 shadow-sm hover:border-[#097391]/50 hover:shadow-md")
+                : "opacity-0 translate-y-4 pointer-events-none invisible md:visible"
                 }`}
             >
-              {/* Progress Line on active reveal */}
-              {activeStep === 2 && (
-                <div className="absolute top-0 left-0 right-0 h-1.5 overflow-hidden bg-teal-100">
-                  <div className="h-full bg-gradient-to-r from-teal-500 to-emerald-500 w-full animate-pulse" />
-                </div>
-              )}
-
               <div>
                 <div className="flex items-center justify-between mb-5">
-                  <div className="relative">
-                    {activeStep === 2 && (
-                      <span className="absolute -inset-1 rounded-2xl bg-teal-400/40 animate-ping" />
-                    )}
-                    <div className="w-12 h-12 rounded-2xl font-black text-xl flex items-center justify-center bg-[#097391] text-white shadow-md shadow-[#097391]/30 ring-4 ring-[#097391]/15">
-                      2
-                    </div>
+                  <div className="w-12 h-12 rounded-2xl font-black text-xl flex items-center justify-center bg-[#097391] text-white shadow-sm shadow-[#097391]/25">
+                    2
                   </div>
 
-                  <span className="text-[11px] font-black tracking-widest uppercase px-3 py-1 rounded-full border bg-teal-600 text-white border-teal-700 shadow-2xs flex items-center gap-1.5">
-                    {activeStep === 2 && <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
-                    <span>Step 02</span>
+                  <span className="text-[11px] font-black tracking-widest uppercase px-3 py-1 rounded-full border bg-[#e6f4f1] text-[#097391] border-[#097391]/20">
+                    Step 02
                   </span>
                 </div>
 
@@ -1167,35 +1276,22 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
 
             {/* Step 3 */}
             <div
-              className={`relative rounded-3xl p-7 sm:p-8 border-2 transition-all duration-700 flex flex-col justify-between overflow-hidden ${revealedCount >= 3
-                ? "opacity-100 translate-y-0 scale-100 " +
+              className={`relative rounded-3xl p-7 sm:p-8 border transition-all duration-500 ease-out flex flex-col justify-between overflow-hidden ${revealedCount >= 3
+                ? "opacity-100 translate-y-0 " +
                 (activeStep === 3
-                  ? "bg-gradient-to-b from-teal-50 via-white to-teal-50/50 border-teal-500 ring-4 ring-teal-500/20 shadow-xl shadow-teal-600/15 scale-[1.02] z-10"
-                  : "bg-white/95 border-teal-300/80 shadow-sm hover:border-teal-400 hover:shadow-md")
-                : "opacity-0 translate-y-8 scale-90 pointer-events-none invisible md:visible"
+                  ? "bg-white border-[#097391] shadow-lg shadow-[#097391]/10"
+                  : "bg-white border-slate-200/90 shadow-sm hover:border-[#097391]/50 hover:shadow-md")
+                : "opacity-0 translate-y-4 pointer-events-none invisible md:visible"
                 }`}
             >
-              {/* Progress Line on active reveal */}
-              {activeStep === 3 && (
-                <div className="absolute top-0 left-0 right-0 h-1.5 overflow-hidden bg-teal-100">
-                  <div className="h-full bg-gradient-to-r from-teal-500 to-emerald-500 w-full animate-pulse" />
-                </div>
-              )}
-
               <div>
                 <div className="flex items-center justify-between mb-5">
-                  <div className="relative">
-                    {activeStep === 3 && (
-                      <span className="absolute -inset-1 rounded-2xl bg-teal-400/40 animate-ping" />
-                    )}
-                    <div className="w-12 h-12 rounded-2xl font-black text-xl flex items-center justify-center bg-[#097391] text-white shadow-md shadow-[#097391]/30 ring-4 ring-[#097391]/15">
-                      3
-                    </div>
+                  <div className="w-12 h-12 rounded-2xl font-black text-xl flex items-center justify-center bg-[#097391] text-white shadow-sm shadow-[#097391]/25">
+                    3
                   </div>
 
-                  <span className="text-[11px] font-black tracking-widest uppercase px-3 py-1 rounded-full border bg-teal-600 text-white border-teal-700 shadow-2xs flex items-center gap-1.5">
-                    {activeStep === 3 && <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
-                    <span>Step 03</span>
+                  <span className="text-[11px] font-black tracking-widest uppercase px-3 py-1 rounded-full border bg-[#e6f4f1] text-[#097391] border-[#097391]/20">
+                    Step 03
                   </span>
                 </div>
 
