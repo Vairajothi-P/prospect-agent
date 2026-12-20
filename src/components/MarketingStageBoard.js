@@ -880,19 +880,6 @@ export default function MarketingStageBoard({
             <>
               <button
                 type="button"
-                onClick={handleResetFromProspects}
-                className={`h-9 inline-flex items-center gap-1.5 px-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${isDarkMode
-                  ? "bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800"
-                  : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
-                  }`}
-                title="Reload initial prospects into stages"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 text-teal-600 ${loadingLeads ? "animate-spin" : ""}`} />
-                <span>Sync Prospects</span>
-              </button>
-
-              <button
-                type="button"
                 onClick={() => setShowAddModal(true)}
                 className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-[#097391] hover:bg-[#075f78] text-white text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95"
               >

@@ -5,6 +5,7 @@ import { eq, gt, and } from "drizzle-orm";
 import { getDb } from "@/db/index";
 import { adminSessions, adminUsers } from "@/db/schema";
 import { ensureDatabaseSeeded } from "@/db/seed";
+import { logAuditEvent } from "@/lib/audit";
 
 const COOKIE_NAME = "admin_panel_session";
 
@@ -28,14 +29,21 @@ export async function GET() {
         token: adminSessions.token,
         userId: adminUsers.id,
         email: adminUsers.email,
-        name: adminUsers.name
+        name: adminUsers.name,
+        role: adminUsers.role,
+        team: adminUsers.team,
+        isActive: adminUsers.isActive
       })
       .from(adminSessions)
       .innerJoin(adminUsers, eq(adminSessions.adminUserId, adminUsers.id))
       .where(and(eq(adminSessions.token, token), gt(adminSessions.expiresAt, now)))
       .limit(1);
 
-    if (rows.length === 0) {
+    if (
+      rows.length === 0 ||
+      !rows[0].isActive ||
+      !["admin", "super_admin"].includes(rows[0].role || "admin")
+    ) {
       return NextResponse.json({ authenticated: false });
     }
 
@@ -44,7 +52,9 @@ export async function GET() {
       user: {
         id: rows[0].userId,
         email: rows[0].email,
-        name: rows[0].name
+        name: rows[0].name,
+        role: rows[0].role || "admin",
+        team: rows[0].team ?? null
       }
     });
   } catch (err) {
@@ -85,13 +95,31 @@ export async function POST(request) {
     }
 
     const user = users[0];
+    if (!user.isActive) {
+      return NextResponse.json(
+        { success: false, error: "This account has been disabled." },
+        { status: 403 }
+      );
+    }
+
     const token = crypto.randomBytes(32).toString("hex");
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
     await db.insert(adminSessions).values({
       token,
       adminUserId: user.id,
+      role: user.role || "admin",
+      team: user.team ?? null,
       expiresAt
+    });
+
+    await logAuditEvent({
+      user,
+      action: "login",
+      entity: "auth",
+      entityId: user.id,
+      newValue: { role: user.role || "admin", team: user.team ?? null },
+      request
     });
 
     const res = NextResponse.json({
@@ -99,7 +127,9 @@ export async function POST(request) {
       user: {
         id: user.id,
         email: user.email,
-        name: user.name
+        name: user.name,
+        role: user.role || "admin",
+        team: user.team ?? null
       }
     });
     res.cookies.set(COOKIE_NAME, token, {

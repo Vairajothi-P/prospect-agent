@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { CrmBridgeService } from "@/lib/services/crmBridgeService";
 import { ApiKeyService } from "@/lib/services/apiKeyService";
+import { ROLES, getSessionUser } from "@/lib/rbac";
+import { logAuditEvent } from "@/lib/audit";
 
 export async function POST(request) {
   const auth = ApiKeyService.validateRequest(request);
@@ -9,6 +11,13 @@ export async function POST(request) {
   }
 
   try {
+    const currentUser = await getSessionUser();
+    if (currentUser && currentUser.role !== ROLES.ADMIN) {
+      return NextResponse.json(
+        { success: false, error: "Only Admin can push prospects to CRM." },
+        { status: 403 }
+      );
+    }
     const body = await request.json().catch(() => ({}));
     const {
       prospect_id,
@@ -36,6 +45,17 @@ export async function POST(request) {
       webhookUrl: webhook_url,
       odooConfig: odoo_config
     });
+
+    if (currentUser && result.success) {
+      await logAuditEvent({
+        user: currentUser,
+        action: "push_crm",
+        entity: "crm",
+        entityId: String(prospect_id || result.crmRecordId || ""),
+        newValue: { targetEntity: target_entity, action: result.action },
+        request
+      });
+    }
 
     return NextResponse.json(result);
   } catch (err) {

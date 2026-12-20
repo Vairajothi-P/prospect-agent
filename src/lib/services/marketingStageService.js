@@ -95,6 +95,11 @@ function formatLead(row, historyRows = [], linkedProspect = null, emailRows = []
     note: row.note || "",
     quoteAmount: row.quoteAmount || "",
     callbackAt: row.callbackAt || "",
+    assignedTeam: row.assignedTeam || null,
+    assignedTo: row.assignedTo || null,
+    handoffStatus: row.handoffStatus || "none",
+    handoffRequestedBy: row.handoffRequestedBy || null,
+    handoffNote: row.handoffNote || "",
     updatedAt: toIsoString(row.updatedAt),
     createdAt: toIsoString(row.createdAt),
     history,
@@ -103,6 +108,17 @@ function formatLead(row, historyRows = [], linkedProspect = null, emailRows = []
 }
 
 export class MarketingStageService {
+  static async getLeadRowById(id) {
+    await ensureDatabaseSeeded();
+    const db = getDb();
+    const rows = await db
+      .select()
+      .from(marketingStageLeads)
+      .where(eq(marketingStageLeads.id, String(id)))
+      .limit(1);
+    return rows[0] || null;
+  }
+
   static async listLeads(board = "marketing") {
     await ensureDatabaseSeeded();
     const db = getDb();

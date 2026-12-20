@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Briefcase, ShieldCheck, Sparkles, TrendingUp } from "lucide-react";
+import { ArrowLeft, ArrowRight, Briefcase, Lock, ShieldCheck, Sparkles, TrendingUp } from "lucide-react";
 
 export default function LoginPage() {
   return (
@@ -53,11 +53,31 @@ export default function LoginPage() {
               Select Your Role
             </h1>
             <p className="mt-1.5 text-sm text-slate-500">
-              Choose Admin, Marketing, or Sales to open your login page.
+              Choose Super Admin, Admin, Marketing, or Sales to open your login page.
             </p>
           </div>
 
           <div className="space-y-3.5">
+            <Link
+              href="/login/super-admin"
+              className="w-full flex items-center justify-between gap-4 rounded-xl border border-slate-200 hover:border-indigo-600 bg-slate-50/70 hover:bg-indigo-50/75 p-4 transition-all group text-left"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-xl bg-indigo-600/10 text-indigo-600 flex items-center justify-center shrink-0">
+                  <Lock className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-extrabold text-[#0f172a] group-hover:text-indigo-600 transition-colors">
+                    Super Admin
+                  </p>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Monitoring, Audit Logs &amp; Admin Management
+                  </p>
+                </div>
+              </div>
+              <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-indigo-600 group-hover:translate-x-0.5 transition-all shrink-0" />
+            </Link>
+
             <Link
               href="/login/admin"
               className="w-full flex items-center justify-between gap-4 rounded-xl border border-slate-200 hover:border-slate-900 bg-slate-50/70 hover:bg-slate-100/80 p-4 transition-all group text-left"
