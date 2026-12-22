@@ -13,6 +13,7 @@ import {
   Mail,
   Megaphone,
   Settings,
+  Sparkles,
   Users
 } from "lucide-react";
 import { mapApiItemsToLeads } from "./super-admin-panel/constants";
@@ -23,6 +24,7 @@ import SearchFilterBar from "./super-admin-panel/SearchFilterBar";
 import LeadManagementSection from "./super-admin-panel/LeadManagementSection";
 import StageLeadsSection from "./super-admin-panel/StageLeadsSection";
 import DealClosuresSection from "./super-admin-panel/DealClosuresSection";
+import NewLeadsSection from "./super-admin-panel/NewLeadsSection";
 import TeamAdminsSection from "./super-admin-panel/TeamAdminsSection";
 import EmailDraftsSection from "./super-admin-panel/EmailDraftsSection";
 import SettingsSection from "./super-admin-panel/SettingsSection";
@@ -487,6 +489,11 @@ export default function SuperAdminPanelView() {
     } catch (err) {
       console.error("Failed to clear admin session:", err);
     }
+    if (typeof window !== "undefined") {
+      window.sessionStorage.removeItem("pibi_team_role");
+      window.location.href = "/login";
+      return;
+    }
     setIsAuthenticated(false);
   };
 
@@ -503,6 +510,7 @@ export default function SuperAdminPanelView() {
     { id: "workflow", label: "Workflow", icon: GitBranch },
     { id: "company_profile", label: "Company Profile", icon: Building2 },
     { id: "prospect_hub", label: "Prospect Hub", icon: Compass },
+    { id: "new_leads", label: "New Leads", icon: Sparkles },
     { id: "all_leads", label: "Lead Management", icon: FileText },
     { id: "marketing", label: "Marketing Stage", icon: Megaphone },
     { id: "sales", label: "Sales Stage", icon: Briefcase },
@@ -627,6 +635,10 @@ export default function SuperAdminPanelView() {
           <div className="h-full">
             <ProspectingHubDashboard key="prospect_hub" initialView="prospect_hub" embedded />
           </div>
+        )}
+
+        {activeNav === "new_leads" && (
+          <NewLeadsSection onAssignStage={handleAssignStage} />
         )}
 
         {activeNav === "all_leads" && (

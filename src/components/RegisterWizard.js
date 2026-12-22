@@ -1,16 +1,26 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Building2,
   Check,
   Compass,
+  ExternalLink,
+  FileSpreadsheet,
+  Globe,
+  KeyRound,
+  Loader2,
   Lock,
   Mail,
   MapPin,
-  Plug
+  Phone,
+  Plug,
+  Search,
+  Star,
+  Upload,
+  X
 } from "lucide-react";
 
 const STEPS = [
@@ -62,9 +72,20 @@ const MONTHLY_VOLUMES = ["Under 1,000", "1,000–10,000", "10,000+"];
 export default function RegisterWizard() {
   const router = useRouter();
   const [step, setStep] = useState(1);
+  const [accountId, setAccountId] = useState(null);
   const [showPw, setShowPw] = useState(false);
-  const [resendText, setResendText] = useState("resend the code");
+  const [showApiKey, setShowApiKey] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [serverError, setServerError] = useState("");
+  const [infoMessage, setInfoMessage] = useState("");
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [errors, setErrors] = useState({});
+  const [mapsLeads, setMapsLeads] = useState([]);
+  const [mapsLoading, setMapsLoading] = useState(false);
+  const [mapsError, setMapsError] = useState("");
+  const [mapsSource, setMapsSource] = useState("");
+  const [mapsImporting, setMapsImporting] = useState(false);
+  const [mapsImportedMsg, setMapsImportedMsg] = useState("");
   const otpRefs = useRef([]);
 
   const [form, setForm] = useState({
@@ -91,6 +112,12 @@ export default function RegisterWizard() {
     minRating: "Any",
     useCase: "",
     devEmail: "",
+    apiInputMethod: "file",
+    apiFileName: "",
+    apiFileSize: 0,
+    apiFileType: "",
+    apiFileData: "",
+    apiKey: "",
     emailLang: "English",
     dailyLimit: 200,
     monthlyVolume: "Under 1,000",
@@ -184,6 +211,12 @@ export default function RegisterWizard() {
       }
       if (hasSource("api")) {
         if (!form.useCase) nextErr.useCase = "This field is required.";
+        if (form.apiInputMethod === "file" && !form.apiFileName) {
+          nextErr.apiFile = "Please upload a CSV or Excel file.";
+        }
+        if (form.apiInputMethod === "api_key" && !form.apiKey.trim()) {
+          nextErr.apiKey = "Please enter your API key.";
+        }
       }
     }
 
@@ -212,15 +245,324 @@ export default function RegisterWizard() {
     return Object.keys(nextErr).length === 0;
   };
 
-  const handleNext = () => {
+  // Restore saved registration progress from backend on page refresh
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const savedId = window.sessionStorage.getItem("pibi_register_account_id");
+    if (!savedId) return;
+
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch(
+          `/api/v1/register/status?accountId=${encodeURIComponent(savedId)}`,
+          { cache: "no-store" }
+        );
+        const data = await res.json();
+        if (!active || !res.ok || !data.success || !data.account) return;
+        const acc = data.account;
+        if (acc.status === "active") {
+          window.sessionStorage.removeItem("pibi_register_account_id");
+          return;
+        }
+        setAccountId(acc.id);
+        setForm((prev) => ({
+          ...prev,
+          name: acc.name || "",
+          email: acc.email || "",
+          terms: Boolean(acc.terms),
+          biz: acc.biz || "",
+          site: acc.site || "",
+          nosite: Boolean(acc.nosite),
+          industry: acc.industry || "",
+          country: acc.country || "India",
+          teamSize: acc.teamSize || "",
+          sell: acc.sell || "",
+          sources: Array.isArray(acc.sources) ? acc.sources : [],
+          titles: acc.titles || "",
+          targetIndustry: acc.targetIndustry || "",
+          targetSize: acc.targetSize || "Any size",
+          targetLocation: acc.targetLocation || "",
+          category: acc.category || "",
+          city: acc.city || "",
+          onlyWithWebsite: Boolean(acc.onlyWithWebsite),
+          minRating: acc.minRating || "Any",
+          useCase: acc.useCase || "",
+          devEmail: acc.devEmail || "",
+          apiInputMethod: acc.apiInputMethod || "file",
+          apiFileName: acc.apiFileName || "",
+          apiFileSize: Number(acc.apiFileSize || 0),
+          apiFileType: acc.apiFileType || "",
+          apiKey: acc.apiKey || "",
+          emailLang: acc.emailLang || "English",
+          dailyLimit: Number(acc.dailyLimit || 200),
+          monthlyVolume: acc.monthlyVolume || "Under 1,000",
+          cardName: acc.cardName || "",
+          expiry: acc.expiry || "",
+          gst: acc.gst || "",
+          lawfulUse: Boolean(acc.lawfulUse)
+        }));
+        const resumeStep = Math.min(6, Math.max(1, Number(acc.currentStep || 1)));
+        setStep(resumeStep);
+      } catch {
+        // ignore restore error
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Countdown timer for resend OTP button
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = setTimeout(() => setResendCooldown((prev) => Math.max(0, prev - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [resendCooldown]);
+
+  const handleResendOtp = async () => {
+    if (resendCooldown > 0 || submitting) return;
+    setServerError("");
+    setInfoMessage("");
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/v1/register/send-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accountId, email: form.email.trim() })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        if (data.retryAfterSeconds) setResendCooldown(data.retryAfterSeconds);
+        setServerError(data.error || "Could not resend verification code.");
+      } else {
+        setResendCooldown(30);
+        setInfoMessage(data.message || "A new 6-digit code has been sent to your email.");
+        updateField("otp", ["", "", "", "", "", ""]);
+      }
+    } catch {
+      setServerError("Network error while resending code. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleNext = async () => {
+    if (submitting) return;
     if (!validateStep(step)) return;
-    setStep((s) => Math.min(7, s + 1));
-    if (typeof window !== "undefined") window.scrollTo(0, 0);
+
+    setServerError("");
+    setInfoMessage("");
+    setSubmitting(true);
+
+    try {
+      if (step === 1) {
+        const res = await fetch("/api/v1/register/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: form.name.trim(),
+            email: form.email.trim(),
+            password: form.password,
+            terms: form.terms
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          if (data.field) setErrors((prev) => ({ ...prev, [data.field]: data.error }));
+          else setServerError(data.error || "Failed to create account.");
+          return;
+        }
+        setAccountId(data.accountId);
+        if (typeof window !== "undefined") {
+          window.sessionStorage.setItem("pibi_register_account_id", data.accountId);
+        }
+        setResendCooldown(30);
+        setInfoMessage(data.message || `We sent a 6-digit code to ${form.email.trim()}.`);
+        setStep(2);
+      } else if (step === 2) {
+        const res = await fetch("/api/v1/register/verify-otp", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            accountId,
+            email: form.email.trim(),
+            otp: form.otp.join("")
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          if (data.field === "otp") {
+            setErrors((prev) => ({ ...prev, otp: data.error || "Invalid verification code." }));
+          } else {
+            setServerError(data.error || "OTP verification failed.");
+          }
+          return;
+        }
+        setInfoMessage("");
+        setStep(3);
+      } else if (step === 3 || step === 4 || step === 5) {
+        const payloadData =
+          step === 3
+            ? {
+                biz: form.biz.trim(),
+                site: form.site.trim(),
+                nosite: form.nosite,
+                industry: form.industry,
+                country: form.country,
+                teamSize: form.teamSize,
+                sell: form.sell.trim()
+              }
+            : step === 4
+              ? { sources: form.sources }
+              : {
+                  titles: form.titles.trim(),
+                  targetIndustry: form.targetIndustry.trim(),
+                  targetSize: form.targetSize,
+                  targetLocation: form.targetLocation.trim(),
+                  category: form.category.trim(),
+                  city: form.city.trim(),
+                  onlyWithWebsite: form.onlyWithWebsite,
+                  minRating: form.minRating,
+                  useCase: form.useCase,
+                  devEmail: form.devEmail.trim(),
+                  apiInputMethod: form.apiInputMethod,
+                  apiFileName: form.apiFileName,
+                  apiFileSize: form.apiFileSize,
+                  apiFileType: form.apiFileType,
+                  apiFileData: form.apiFileData,
+                  apiKey: form.apiKey.trim(),
+                  emailLang: form.emailLang,
+                  dailyLimit: form.dailyLimit,
+                  monthlyVolume: form.monthlyVolume
+                };
+
+        const res = await fetch("/api/v1/register/save", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            accountId,
+            step,
+            data: payloadData
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          if (data.field) setErrors((prev) => ({ ...prev, [data.field]: data.error }));
+          else setServerError(data.error || "Failed to save your details.");
+          return;
+        }
+        setStep(step + 1);
+      } else if (step === 6) {
+        const res = await fetch("/api/v1/register/complete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            accountId,
+            cardName: form.cardName.trim(),
+            cardNumber: form.cardNumber,
+            expiry: form.expiry.trim(),
+            cvv: form.cvv.trim(),
+            gst: form.gst.trim(),
+            lawfulUse: form.lawfulUse
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          if (data.field) setErrors((prev) => ({ ...prev, [data.field]: data.error }));
+          else setServerError(data.error || "Failed to launch account.");
+          return;
+        }
+        if (typeof window !== "undefined") {
+          window.sessionStorage.removeItem("pibi_register_account_id");
+          window.sessionStorage.setItem("pibi_team_role", "super_admin");
+        }
+        router.push(data.redirectTo || "/super-admin");
+        return;
+      }
+
+      if (typeof window !== "undefined") window.scrollTo(0, 0);
+    } catch {
+      setServerError("Unable to reach server. Please check your connection and try again.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleBack = () => {
+    setServerError("");
+    setInfoMessage("");
     setStep((s) => Math.max(1, s - 1));
     if (typeof window !== "undefined") window.scrollTo(0, 0);
+  };
+
+  const handleFetchMapsLeads = async () => {
+    const category = form.category.trim();
+    const city = form.city.trim();
+    if (!category || !city) {
+      setMapsError("Enter both Business category and City or area first.");
+      return;
+    }
+    setMapsError("");
+    setMapsImportedMsg("");
+    setMapsLoading(true);
+    try {
+      const res = await fetch("/api/v1/register/maps-leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          category,
+          city,
+          onlyWithWebsite: form.onlyWithWebsite,
+          minRating: form.minRating
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setMapsError(data.error || "Could not fetch matching businesses.");
+        setMapsLeads([]);
+      } else {
+        setMapsLeads(Array.isArray(data.leads) ? data.leads : []);
+        setMapsSource(data.source || "live_directory");
+        if (!data.leads || data.leads.length === 0) {
+          setMapsError("No matching businesses found. Try a broader category or city.");
+        }
+      }
+    } catch {
+      setMapsError("Network error while searching Google Maps leads.");
+    } finally {
+      setMapsLoading(false);
+    }
+  };
+
+  const handleImportMapsLeads = async () => {
+    if (mapsLeads.length === 0 || mapsImporting) return;
+    setMapsImporting(true);
+    setMapsError("");
+    setMapsImportedMsg("");
+    try {
+      const res = await fetch("/api/v1/register/maps-leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          importToProspects: true,
+          category: form.category.trim(),
+          city: form.city.trim(),
+          leads: mapsLeads
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setMapsError(data.error || "Failed to import leads to Prospects.");
+      } else {
+        setMapsImportedMsg(data.message || "Leads imported into Prospects.");
+      }
+    } catch {
+      setMapsError("Network error while importing leads.");
+    } finally {
+      setMapsImporting(false);
+    }
   };
 
   const handleKeyDown = (e) => {
@@ -403,6 +745,16 @@ export default function RegisterWizard() {
 
         <main className="flex-1 flex justify-center px-5 sm:px-6 py-8 lg:py-14">
           <div className="w-full max-w-[520px]">
+            {serverError && step < 7 && (
+              <div className="mb-5 rounded-[10px] border border-red-200 bg-red-50 px-4 py-3 text-[13.5px] font-medium text-red-700">
+                {serverError}
+              </div>
+            )}
+            {infoMessage && step < 7 && (
+              <div className="mb-5 rounded-[10px] border border-teal-200 bg-teal-50/70 px-4 py-3 text-[13.5px] font-medium text-[#097391]">
+                {infoMessage}
+              </div>
+            )}
             {/* Step 1: Create account */}
             {step === 1 && (
               <section>
@@ -604,10 +956,13 @@ export default function RegisterWizard() {
                   Didn&apos;t get it? Check spam, or{" "}
                   <button
                     type="button"
-                    onClick={() => setResendText("Code sent again")}
-                    className="font-semibold text-[#097391] hover:underline cursor-pointer"
+                    disabled={resendCooldown > 0 || submitting}
+                    onClick={handleResendOtp}
+                    className="font-semibold text-[#097391] hover:underline disabled:text-slate-400 disabled:no-underline cursor-pointer disabled:cursor-not-allowed"
                   >
-                    {resendText}
+                    {resendCooldown > 0
+                      ? `resend in ${resendCooldown}s`
+                      : "resend the code"}
                   </button>
                   .
                 </p>
@@ -1051,6 +1406,119 @@ export default function RegisterWizard() {
                         <option>4.5+</option>
                       </select>
                     </div>
+
+                    {/* Live Google Maps Leads Fetch & Import */}
+                    <div className="mb-[18px] pt-1">
+                      <button
+                        type="button"
+                        disabled={mapsLoading}
+                        onClick={handleFetchMapsLeads}
+                        className="w-full h-10 rounded-[10px] border border-[#097391] bg-teal-50/60 hover:bg-[#097391] text-[#097391] hover:text-white text-[13.5px] font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                      >
+                        {mapsLoading ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>Fetching matching businesses...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Search className="w-4 h-4" />
+                            <span>Find Google Maps Leads</span>
+                          </>
+                        )}
+                      </button>
+
+                      {mapsError && (
+                        <p className="text-red-600 text-[12.5px] mt-2">
+                          {mapsError}
+                        </p>
+                      )}
+
+                      {mapsImportedMsg && (
+                        <p className="text-[#059669] bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 text-[12.5px] font-semibold mt-2">
+                          {mapsImportedMsg}
+                        </p>
+                      )}
+
+                      {mapsLeads.length > 0 && (
+                        <div className="mt-3 rounded-[10px] border border-slate-200 bg-slate-50/60 overflow-hidden">
+                          <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-slate-200 bg-white">
+                            <span className="text-[12px] font-bold text-slate-800">
+                              {mapsLeads.length} matched leads
+                              <span className="ml-1.5 text-[10.5px] font-semibold text-[#097391] bg-teal-50 border border-teal-200 px-1.5 py-0.5 rounded">
+                                {mapsSource === "google_places"
+                                  ? "Google Places"
+                                  : "Live Directory"}
+                              </span>
+                            </span>
+                            <button
+                              type="button"
+                              disabled={mapsImporting}
+                              onClick={handleImportMapsLeads}
+                              className="px-2.5 py-1 rounded-md bg-[#097391] hover:bg-[#075f78] text-white text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                            >
+                              {mapsImporting
+                                ? "Importing..."
+                                : `Import to Prospects`}
+                            </button>
+                          </div>
+
+                          <div className="max-h-64 overflow-y-auto divide-y divide-slate-200/70">
+                            {mapsLeads.map((biz) => (
+                              <div
+                                key={biz.id}
+                                className="px-3 py-2.5 bg-white/80 hover:bg-white transition-colors"
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <p className="text-[13px] font-bold text-slate-900 leading-snug">
+                                    {biz.name}
+                                  </p>
+                                  {biz.rating !== null && (
+                                    <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-amber-600 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded shrink-0">
+                                      <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                                      {biz.rating}
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[11.5px] text-slate-500 mt-0.5 line-clamp-1">
+                                  {biz.address}
+                                </p>
+                                <div className="flex flex-wrap items-center gap-3 mt-1.5 text-[11px] font-medium">
+                                  {biz.phone && (
+                                    <span className="inline-flex items-center gap-1 text-slate-700">
+                                      <Phone className="w-3 h-3 text-slate-400" />
+                                      {biz.phone}
+                                    </span>
+                                  )}
+                                  {biz.website && (
+                                    <a
+                                      href={biz.website}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center gap-1 text-[#097391] hover:underline"
+                                    >
+                                      <Globe className="w-3 h-3" />
+                                      Website
+                                    </a>
+                                  )}
+                                  {biz.mapsUrl && (
+                                    <a
+                                      href={biz.mapsUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center gap-1 text-slate-600 hover:text-[#097391] hover:underline"
+                                    >
+                                      <ExternalLink className="w-3 h-3" />
+                                      Google Maps
+                                    </a>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
 
@@ -1105,6 +1573,202 @@ export default function RegisterWizard() {
                         }
                         className={inputClass("devEmail")}
                       />
+                    </div>
+
+                    {/* 2 Options: Upload CSV/Excel File OR Enter API Key */}
+                    <div className="mb-[18px]">
+                      <span className="block text-[13.5px] font-semibold text-slate-900 mb-2">
+                        Data connection method
+                      </span>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-3">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateField("apiInputMethod", "file");
+                            setErrors((prev) => {
+                              const next = { ...prev };
+                              delete next.apiKey;
+                              return next;
+                            });
+                          }}
+                          className={`flex items-center gap-2.5 rounded-[10px] border-[1.5px] px-3.5 py-2.5 text-left transition-all cursor-pointer ${
+                            form.apiInputMethod === "file"
+                              ? "border-[#097391] bg-teal-50/70 text-[#097391]"
+                              : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                          }`}
+                        >
+                          <FileSpreadsheet className="w-4 h-4 shrink-0" />
+                          <div className="min-w-0">
+                            <span className="block text-[13px] font-bold leading-tight">
+                              Upload CSV / Excel
+                            </span>
+                            <small className="block text-[11px] opacity-80">
+                              .csv, .xlsx, .xls
+                            </small>
+                          </div>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateField("apiInputMethod", "api_key");
+                            setErrors((prev) => {
+                              const next = { ...prev };
+                              delete next.apiFile;
+                              return next;
+                            });
+                          }}
+                          className={`flex items-center gap-2.5 rounded-[10px] border-[1.5px] px-3.5 py-2.5 text-left transition-all cursor-pointer ${
+                            form.apiInputMethod === "api_key"
+                              ? "border-[#097391] bg-teal-50/70 text-[#097391]"
+                              : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                          }`}
+                        >
+                          <KeyRound className="w-4 h-4 shrink-0" />
+                          <div className="min-w-0">
+                            <span className="block text-[13px] font-bold leading-tight">
+                              API Key
+                            </span>
+                            <small className="block text-[11px] opacity-80">
+                              Connect using key
+                            </small>
+                          </div>
+                        </button>
+                      </div>
+
+                      {form.apiInputMethod === "file" ? (
+                        <div>
+                          {form.apiFileName ? (
+                            <div className="flex items-center justify-between gap-3 rounded-[10px] border border-[#097391]/40 bg-teal-50/40 px-3.5 py-2.5">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <FileSpreadsheet className="w-5 h-5 text-[#097391] shrink-0" />
+                                <div className="min-w-0">
+                                  <p className="text-[13px] font-semibold text-slate-900 truncate">
+                                    {form.apiFileName}
+                                  </p>
+                                  <p className="text-[11px] text-slate-500">
+                                    {form.apiFileSize
+                                      ? `${(form.apiFileSize / 1024).toFixed(1)} KB`
+                                      : "Ready to upload"}
+                                  </p>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  updateField("apiFileName", "");
+                                  updateField("apiFileSize", 0);
+                                  updateField("apiFileType", "");
+                                  updateField("apiFileData", "");
+                                }}
+                                className="p-1 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                                aria-label="Remove uploaded file"
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
+                            </div>
+                          ) : (
+                            <label
+                              htmlFor="reg-api-file"
+                              className={`flex flex-col items-center justify-center rounded-[10px] border-2 border-dashed px-4 py-5 text-center cursor-pointer transition-colors ${
+                                errors.apiFile
+                                  ? "border-red-500 bg-red-50/40"
+                                  : "border-slate-300 bg-slate-50/60 hover:border-[#097391] hover:bg-teal-50/30"
+                              }`}
+                            >
+                              <Upload className="w-5 h-5 text-[#097391] mb-1.5" />
+                              <span className="text-[13px] font-semibold text-slate-800">
+                                Click to upload CSV or Excel file
+                              </span>
+                              <span className="text-[11.5px] text-slate-500 mt-0.5">
+                                Supports .csv, .xlsx, .xls (max 5 MB)
+                              </span>
+                              <input
+                                id="reg-api-file"
+                                type="file"
+                                accept=".csv,.xlsx,.xls,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+                                className="sr-only"
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+                                  if (!file) return;
+                                  const lowerName = file.name.toLowerCase();
+                                  if (
+                                    !lowerName.endsWith(".csv") &&
+                                    !lowerName.endsWith(".xlsx") &&
+                                    !lowerName.endsWith(".xls")
+                                  ) {
+                                    setErrors((prev) => ({
+                                      ...prev,
+                                      apiFile: "Only .csv, .xlsx, or .xls files are allowed."
+                                    }));
+                                    return;
+                                  }
+                                  if (file.size > 5 * 1024 * 1024) {
+                                    setErrors((prev) => ({
+                                      ...prev,
+                                      apiFile: "File size must be under 5 MB."
+                                    }));
+                                    return;
+                                  }
+                                  const reader = new FileReader();
+                                  reader.onload = () => {
+                                    const base64 = String(reader.result || "");
+                                    setForm((prev) => ({
+                                      ...prev,
+                                      apiFileName: file.name,
+                                      apiFileSize: file.size,
+                                      apiFileType: file.type || "application/octet-stream",
+                                      apiFileData: base64
+                                    }));
+                                    setErrors((prev) => {
+                                      const next = { ...prev };
+                                      delete next.apiFile;
+                                      return next;
+                                    });
+                                  };
+                                  reader.readAsDataURL(file);
+                                }}
+                              />
+                            </label>
+                          )}
+                          {errors.apiFile && (
+                            <p className="text-red-600 text-[12.5px] mt-1.5">
+                              {errors.apiFile}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <div>
+                          <label
+                            htmlFor="reg-api-key"
+                            className="block text-[12.5px] font-semibold text-slate-700 mb-1"
+                          >
+                            Enter API key
+                          </label>
+                          <div className="relative">
+                            <input
+                              id="reg-api-key"
+                              type={showApiKey ? "text" : "password"}
+                              placeholder="sk_live_xxxxxxxxxxxxxxxx"
+                              value={form.apiKey}
+                              onChange={(e) => updateField("apiKey", e.target.value)}
+                              className={`${inputClass("apiKey")} pr-16 font-mono text-[13.5px]`}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowApiKey((v) => !v)}
+                              className="absolute right-1.5 top-1.5 h-8 px-2.5 text-[13px] font-semibold text-[#097391] hover:text-[#075f78] cursor-pointer"
+                            >
+                              {showApiKey ? "Hide" : "Show"}
+                            </button>
+                          </div>
+                          {errors.apiKey && (
+                            <p className="text-red-600 text-[12.5px] mt-1.5">
+                              {errors.apiKey}
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
@@ -1391,7 +2055,7 @@ export default function RegisterWizard() {
                 </p>
                 <button
                   type="button"
-                  onClick={() => router.push("/login")}
+                  onClick={() => router.push("/super-admin")}
                   className="w-full h-[46px] rounded-[10px] bg-gradient-to-r from-[#097391] to-[#0d9488] hover:opacity-95 text-white text-[15px] font-bold shadow-md shadow-[#097391]/20 cursor-pointer transition-all"
                 >
                   Go to dashboard
@@ -1413,10 +2077,21 @@ export default function RegisterWizard() {
                 </button>
                 <button
                   type="button"
+                  disabled={submitting}
                   onClick={handleNext}
-                  className="h-[46px] px-[22px] rounded-[10px] bg-gradient-to-r from-[#097391] to-[#0d9488] hover:opacity-95 text-white text-[15px] font-bold shadow-md shadow-[#097391]/20 cursor-pointer transition-all"
+                  className="h-[46px] px-[22px] rounded-[10px] bg-gradient-to-r from-[#097391] to-[#0d9488] hover:opacity-95 disabled:opacity-60 text-white text-[15px] font-bold shadow-md shadow-[#097391]/20 cursor-pointer disabled:cursor-not-allowed transition-all"
                 >
-                  {step === 6 ? "Launch my account" : "Continue"}
+                  {submitting
+                    ? step === 1
+                      ? "Sending code..."
+                      : step === 2
+                        ? "Verifying..."
+                        : step === 6
+                          ? "Launching..."
+                          : "Saving..."
+                    : step === 6
+                      ? "Launch my account"
+                      : "Continue"}
                 </button>
               </div>
             )}

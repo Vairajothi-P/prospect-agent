@@ -589,7 +589,7 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
               {/* Hero CTAs */}
               <div className="mt-6 flex flex-wrap items-center gap-4">
                 <button
-                  onClick={onLaunchProspectAI}
+                  onClick={() => router.push("/register")}
                   className="inline-flex items-center justify-center gap-2.5 rounded-full bg-[#097391] hover:bg-[#075f78] text-white px-7 py-3.5 text-sm sm:text-base font-bold shadow-lg shadow-[#097391]/25 transition-all hover:scale-[1.02] cursor-pointer active:scale-95"
                 >
                   <span>Launch Prospect AI</span>
@@ -597,7 +597,7 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
                 </button>
 
                 <button
-                  onClick={onExploreHub}
+                  onClick={() => router.push("/register")}
                   className="inline-flex items-center justify-center gap-2.5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 px-7 py-3.5 text-[#0f172a] text-sm sm:text-base font-bold shadow-2xs transition-all hover:border-slate-300 cursor-pointer active:scale-95"
                 >
                   <Zap className="w-4 h-4 text-orange-500 fill-orange-500" />
@@ -1079,7 +1079,7 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
                       Showing 4 of <strong>1,420 Enriched ICP Contacts</strong>
                     </span>
                     <button
-                      onClick={onLaunchProspectAI}
+                      onClick={() => router.push("/register")}
                       className="text-xs font-bold text-[#059669] hover:underline flex items-center gap-1 cursor-pointer whitespace-nowrap"
                     >
                       <span>Launch Prospect AI</span>
@@ -1419,7 +1419,7 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
             </p>
             <div className="mt-8 relative z-10 flex flex-col sm:flex-row items-center justify-center gap-4">
               <button
-                onClick={onLaunchProspectAI}
+                onClick={() => router.push("/register")}
                 className="inline-flex items-center gap-3 rounded-xl bg-white hover:bg-slate-100 text-[#097391] px-8 py-3.5 font-black shadow-2xl transform-gpu hover:scale-105 transition-all cursor-pointer active:scale-95 border border-white"
               >
                 <span>Launch Prospect AI ↗</span>

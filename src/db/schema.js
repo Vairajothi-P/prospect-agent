@@ -281,3 +281,74 @@ export const crmIntegrationSettings = pgTable("crm_integration_settings", {
   }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
 });
+
+// 16. Self-Serve Registration Accounts (/register 6-step wizard)
+export const registeredAccounts = pgTable("registered_accounts", {
+  id: text("id").primaryKey(),
+  // Step 1: Create account
+  fullName: text("full_name").notNull(),
+  email: text("email").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  termsAccepted: boolean("terms_accepted").notNull().default(false),
+  // Step 2: Verify email
+  emailVerified: boolean("email_verified").notNull().default(false),
+  emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
+  // Step 3: Your business
+  businessName: text("business_name").notNull().default(""),
+  website: text("website").notNull().default(""),
+  noWebsite: boolean("no_website").notNull().default(false),
+  industry: text("industry").notNull().default(""),
+  country: text("country").notNull().default("India"),
+  teamSize: text("team_size").notNull().default(""),
+  sellDescription: text("sell_description").notNull().default(""),
+  // Step 4: Data sources
+  dataSources: jsonb("data_sources").notNull().default([]),
+  // Step 5: Targeting
+  targetTitles: text("target_titles").notNull().default(""),
+  targetIndustry: text("target_industry").notNull().default(""),
+  targetSize: text("target_size").notNull().default("Any size"),
+  targetLocation: text("target_location").notNull().default(""),
+  mapsCategory: text("maps_category").notNull().default(""),
+  mapsCity: text("maps_city").notNull().default(""),
+  mapsOnlyWithWebsite: boolean("maps_only_with_website").notNull().default(false),
+  mapsMinRating: text("maps_min_rating").notNull().default("Any"),
+  apiUseCase: text("api_use_case").notNull().default(""),
+  apiDevEmail: text("api_dev_email").notNull().default(""),
+  apiInputMethod: text("api_input_method").notNull().default("file"), // file | api_key
+  apiFileName: text("api_file_name").notNull().default(""),
+  apiFileSize: integer("api_file_size").notNull().default(0),
+  apiFileType: text("api_file_type").notNull().default(""),
+  apiFileData: text("api_file_data").notNull().default(""),
+  apiKey: text("api_key").notNull().default(""),
+  emailLanguage: text("email_language").notNull().default("English"),
+  dailyEmailLimit: integer("daily_email_limit").notNull().default(200),
+  monthlyVolume: text("monthly_volume").notNull().default("Under 1,000"),
+  // Step 6: Billing metadata (never store raw card number or CVV)
+  cardHolderName: text("card_holder_name").notNull().default(""),
+  cardLast4: text("card_last4").notNull().default(""),
+  cardBrand: text("card_brand").notNull().default(""),
+  cardExpiry: text("card_expiry").notNull().default(""),
+  gstNumber: text("gst_number").notNull().default(""),
+  lawfulUseAccepted: boolean("lawful_use_accepted").notNull().default(false),
+  // Progress & status
+  currentStep: integer("current_step").notNull().default(1),
+  status: text("status").notNull().default("pending_verification"), // pending_verification | onboarding | active
+  launchedAt: timestamp("launched_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull()
+});
+
+// 17. Email Verification OTPs (hashed, expiring, attempt-limited)
+export const emailVerificationOtps = pgTable("email_verification_otps", {
+  id: serial("id").primaryKey(),
+  accountId: text("account_id")
+    .notNull()
+    .references(() => registeredAccounts.id, { onDelete: "cascade" }),
+  email: text("email").notNull(),
+  otpHash: text("otp_hash").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  maxAttempts: integer("max_attempts").notNull().default(5),
+  consumed: boolean("consumed").notNull().default(false),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull()
+});
