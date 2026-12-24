@@ -29,7 +29,6 @@ export async function GET(request) {
     const titles = searchParams.get("job_titles") ? searchParams.get("job_titles").split(",") : [];
     const seniority = searchParams.get("seniority") ? searchParams.get("seniority").split(",") : [];
     const industries = searchParams.get("industries") ? searchParams.get("industries").split(",") : [];
-    const dataSource = searchParams.get("data_source") || "all";
     const page = parseInt(searchParams.get("page") || "1", 10);
     const limit = parseInt(searchParams.get("limit") || "100", 10);
 
@@ -38,7 +37,6 @@ export async function GET(request) {
       job_titles: titles,
       seniority,
       industries,
-      data_source: dataSource,
       page,
       limit
     });

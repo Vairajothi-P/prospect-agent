@@ -142,14 +142,7 @@ export async function POST(request) {
           .where(eq(prospects.id, id))
           .limit(1);
 
-        if (existing.length > 0) {
-          // Ensure previously imported Google Maps leads appear in Lead Management (Unassigned)
-          await db
-            .update(prospects)
-            .set({ isSynced: true, syncedAt: new Date(), updatedAt: new Date() })
-            .where(eq(prospects.id, id));
-          continue;
-        }
+        if (existing.length > 0) continue;
 
         const website = String(lead.website || "").trim();
         const domain = extractDomain(website);
@@ -193,8 +186,7 @@ export async function POST(request) {
           phoneType: "Business Line",
           phoneStatus: lead.phone ? "valid" : "missing",
           isUnlocked: Boolean(lead.phone || website),
-          isSynced: true,
-          syncedAt: new Date()
+          isSynced: false
         });
         importedCount += 1;
       }

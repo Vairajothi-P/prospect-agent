@@ -473,54 +473,15 @@ export class ProspectService {
       technologies = [],
       has_signals = false,
       is_unlocked = null,
-      data_source = "all",
       page = 1,
       limit = 100,
       sortBy = "relevance",
       icp_context = null // { companyName, description, productName, category, targetIndustries, targetRoles, targetLocations, targetCustomerTypes }
     } = params;
 
-    const allProspects = await this.loadAllProspectsFromDb();
+    let filtered = await this.loadAllProspectsFromDb();
 
-    const classifySource = (leadSource) => {
-      const src = String(leadSource || "").toLowerCase();
-      if (/google|maps/.test(src)) return "google_maps";
-      if (/api|csv|upload/.test(src)) return "api";
-      if (/explorer/.test(src)) return "explorer";
-      return "b2b";
-    };
-
-    const sourceCounts = {
-      all: allProspects.length,
-      b2b: 0,
-      google_maps: 0,
-      explorer: 0,
-      api: 0
-    };
-    for (const p of allProspects) {
-      const key = classifySource(p.leadSource);
-      sourceCounts[key] = (sourceCounts[key] || 0) + 1;
-    }
-
-    const normalizedSource = (() => {
-      const s = String(data_source || "all").toLowerCase().trim();
-      if (s === "maps" || s === "google_maps") return "google_maps";
-      if (s === "api" || s === "csv") return "api";
-      if (s === "explorer") return "explorer";
-      if (s === "db" || s === "b2b") return "b2b";
-      return "all";
-    })();
-
-    let filtered =
-      normalizedSource === "all"
-        ? allProspects
-        : allProspects.filter((p) => classifySource(p.leadSource) === normalizedSource);
-
-    // When filtering specifically by imported sources (Google Maps / Explorer / API / CSV),
-    // compute ICP scores without dropping those leads for industry/role mismatches.
-    const strictIcpFilter = normalizedSource === "all" || normalizedSource === "b2b";
-
-    // Filter and score prospects against company details & product details
+    // Filter and score Excel prospects against company details & product details
     if (icp_context) {
       const explicitProductIndustries = this.extractIndustriesFromText(
         `${icp_context.productName || ""} ${icp_context.category || ""}`
@@ -572,15 +533,13 @@ export class ProspectService {
       const anyRoleMatchesInDataset =
         !hasRoles || evaluated.some(item => item.roleMatched);
 
-      let matchedItems = strictIcpFilter
-        ? evaluated.filter(item => {
-            if (hasIndustries && !item.industryMatched) return false;
-            if (hasLocations && !item.locationMatched) return false;
-            if (hasCustomerTypes && !item.customerTypeMatched) return false;
-            if (hasRoles && anyRoleMatchesInDataset && !item.roleMatched) return false;
-            return true;
-          })
-        : evaluated;
+      let matchedItems = evaluated.filter(item => {
+        if (hasIndustries && !item.industryMatched) return false;
+        if (hasLocations && !item.locationMatched) return false;
+        if (hasCustomerTypes && !item.customerTypeMatched) return false;
+        if (hasRoles && anyRoleMatchesInDataset && !item.roleMatched) return false;
+        return true;
+      });
 
       // Sort by ICP score descending, then active signals, then positive lead status
       const statusRank = {
@@ -695,8 +654,6 @@ export class ProspectService {
       page: pageNum,
       limit: limitNum,
       totalPages,
-      dataSource: normalizedSource,
-      sourceCounts,
       prospects: sanitizedResults
     };
   }

@@ -2,8 +2,7 @@ import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { eq, and } from "drizzle-orm";
 import { getDb } from "@/db/index";
-import { adminUsers, emailVerificationOtps, registeredAccounts } from "@/db/schema";
-import { ROLES, hashPassword as rbacHashPassword } from "@/lib/rbac";
+import { emailVerificationOtps, registeredAccounts } from "@/db/schema";
 import {
   ensureRegistrationTables,
   generateOtpCode,
@@ -102,39 +101,6 @@ export async function POST(request) {
         })
         .returning();
       account = inserted;
-    }
-
-    // Prepare Super Admin account in admin_users (inactive until registration completes)
-    try {
-      const existingAdmin = await db
-        .select()
-        .from(adminUsers)
-        .where(eq(adminUsers.email, email))
-        .limit(1);
-      if (existingAdmin.length === 0) {
-        await db.insert(adminUsers).values({
-          id: `usr_${account.id}`,
-          email,
-          passwordHash: rbacHashPassword(password),
-          name: fullName,
-          role: ROLES.SUPER_ADMIN,
-          team: null,
-          isActive: false
-        });
-      } else if (!existingAdmin[0].isActive) {
-        await db
-          .update(adminUsers)
-          .set({
-            name: fullName,
-            passwordHash: rbacHashPassword(password),
-            role: ROLES.SUPER_ADMIN,
-            team: null,
-            updatedAt: now
-          })
-          .where(eq(adminUsers.id, existingAdmin[0].id));
-      }
-    } catch (adminErr) {
-      console.warn("Super Admin prep skipped:", adminErr?.message || adminErr);
     }
 
     // Invalidate any previous unused OTPs for this account

@@ -42,7 +42,7 @@ export default function SignInPage() {
     if (typeof window !== "undefined") window.scrollTo(0, 0);
   };
 
-  const handleSignIn = async () => {
+  const handleSignIn = () => {
     const nextErr = {};
     if (!MAIL_RE.test(email.trim())) {
       nextErr.email = "Enter a valid email, like you@company.com.";
@@ -57,35 +57,11 @@ export default function SignInPage() {
       return;
     }
 
-    setBanner("");
     setSubmitting(true);
-    try {
-      const res = await fetch("/api/v1/team/auth", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: email.trim().toLowerCase(),
-          password
-        })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        setBanner(data.error || "Invalid email or password.");
-        setSubmitting(false);
-        return;
-      }
-
-      if (typeof window !== "undefined") {
-        window.sessionStorage.setItem(
-          "pibi_team_role",
-          data.team || data.user?.role || "super_admin"
-        );
-      }
-      router.push(data.redirectTo || "/super-admin");
-    } catch {
-      setBanner("Unable to reach server. Please try again.");
+    setTimeout(() => {
       setSubmitting(false);
-    }
+      switchView("ok");
+    }, 900);
   };
 
   const handleSendReset = () => {

@@ -476,10 +476,8 @@ export default function RegisterWizard() {
         }
         if (typeof window !== "undefined") {
           window.sessionStorage.removeItem("pibi_register_account_id");
-          window.sessionStorage.setItem("pibi_team_role", "super_admin");
         }
-        router.push(data.redirectTo || "/super-admin");
-        return;
+        setStep(7);
       }
 
       if (typeof window !== "undefined") window.scrollTo(0, 0);
@@ -2055,7 +2053,7 @@ export default function RegisterWizard() {
                 </p>
                 <button
                   type="button"
-                  onClick={() => router.push("/super-admin")}
+                  onClick={() => router.push("/login")}
                   className="w-full h-[46px] rounded-[10px] bg-gradient-to-r from-[#097391] to-[#0d9488] hover:opacity-95 text-white text-[15px] font-bold shadow-md shadow-[#097391]/20 cursor-pointer transition-all"
                 >
                   Go to dashboard
