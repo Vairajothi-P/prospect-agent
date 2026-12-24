@@ -9,7 +9,7 @@ import {
   sendOtpEmail
 } from "@/lib/services/registrationService";
 
-const RESEND_COOLDOWN_MS = 30 * 1000;
+const RESEND_COOLDOWN_MS = 28 * 1000;
 
 export async function POST(request) {
   try {

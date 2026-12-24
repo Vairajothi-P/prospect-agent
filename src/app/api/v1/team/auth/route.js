@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db/index";
-import { adminSessions, adminUsers } from "@/db/schema";
+import { adminSessions, adminUsers, registeredAccounts } from "@/db/schema";
 import { ensureDatabaseSeeded } from "@/db/seed";
 import {
   ROLES,
@@ -11,9 +11,9 @@ import {
   TEAM_COOKIE_NAME,
   getRedirectForRole,
   getSessionUser,
-  hashPassword,
   isMarketingRole,
-  isSalesRole
+  isSalesRole,
+  verifyPassword
 } from "@/lib/rbac";
 import { logAuditEvent } from "@/lib/audit";
 
@@ -57,16 +57,57 @@ export async function POST(request) {
     }
 
     const db = getDb();
-    const passwordHash = hashPassword(password);
     const dbUsers = await db
       .select()
       .from(adminUsers)
       .where(eq(adminUsers.email, email))
       .limit(1);
 
+    if (dbUsers.length === 0) {
+      const regRows = await db
+        .select()
+        .from(registeredAccounts)
+        .where(eq(registeredAccounts.email, email))
+        .limit(1);
+
+      if (regRows.length > 0 && verifyPassword(password, regRows[0].passwordHash)) {
+        const reg = regRows[0];
+        if (reg.status !== "active") {
+          return NextResponse.json(
+            { success: false, error: "Please complete registration before signing in." },
+            { status: 403 }
+          );
+        }
+        const [createdSuperAdmin] = await db
+          .insert(adminUsers)
+          .values({
+            id: `reg_${reg.id}`,
+            email: reg.email,
+            name: reg.fullName || reg.businessName || "Super Admin",
+            passwordHash: reg.passwordHash,
+            role: ROLES.SUPER_ADMIN,
+            team: null,
+            isActive: true
+          })
+          .onConflictDoNothing()
+          .returning();
+
+        if (createdSuperAdmin) {
+          dbUsers.push(createdSuperAdmin);
+        } else {
+          const fallbackRows = await db
+            .select()
+            .from(adminUsers)
+            .where(eq(adminUsers.email, email))
+            .limit(1);
+          dbUsers.push(...fallbackRows);
+        }
+      }
+    }
+
     if (dbUsers.length > 0) {
       const user = dbUsers[0];
-      if (user.passwordHash !== passwordHash) {
+      if (!verifyPassword(password, user.passwordHash)) {
         return NextResponse.json(
           { success: false, error: "Invalid email or password." },
           { status: 401 }
@@ -150,7 +191,7 @@ export async function POST(request) {
       email === adminEmail &&
       password === adminPassword
     ) {
-      return NextResponse.json({ success: true, team: "admin", redirectTo: "/company-profile" });
+      return NextResponse.json({ success: true, team: "admin", redirectTo: "/admin-panel" });
     }
 
     if (

@@ -2,7 +2,7 @@ import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { eq, and } from "drizzle-orm";
 import { getDb } from "@/db/index";
-import { emailVerificationOtps, registeredAccounts } from "@/db/schema";
+import { adminUsers, emailVerificationOtps, registeredAccounts } from "@/db/schema";
 import {
   ensureRegistrationTables,
   generateOtpCode,
@@ -47,6 +47,23 @@ export async function POST(request) {
     }
 
     const db = getDb();
+    const existingAdminUsers = await db
+      .select({ id: adminUsers.id })
+      .from(adminUsers)
+      .where(eq(adminUsers.email, email))
+      .limit(1);
+
+    if (existingAdminUsers.length > 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          field: "email",
+          error: "An account with this email already exists. Please sign in."
+        },
+        { status: 409 }
+      );
+    }
+
     const existingRows = await db
       .select()
       .from(registeredAccounts)
@@ -59,7 +76,7 @@ export async function POST(request) {
 
     if (existingRows.length > 0) {
       const existing = existingRows[0];
-      if (existing.status === "active") {
+      if (existing.status === "active" || existing.emailVerified) {
         return NextResponse.json(
           {
             success: false,

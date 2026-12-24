@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check } from "lucide-react";
@@ -25,6 +25,22 @@ export default function SignInPage() {
   const pwRef = useRef(null);
   const forgotRef = useRef(null);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const raw = window.sessionStorage.getItem("pibi_prefill_login");
+    if (!raw) return;
+    window.sessionStorage.removeItem("pibi_prefill_login");
+    Promise.resolve().then(() => {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed?.email) setEmail(parsed.email);
+        if (parsed?.password) setPassword(parsed.password);
+      } catch {
+        // ignore invalid payload
+      }
+    });
+  }, []);
+
   const clearError = (key) => {
     setBanner("");
     setErrors((prev) => {
@@ -42,7 +58,7 @@ export default function SignInPage() {
     if (typeof window !== "undefined") window.scrollTo(0, 0);
   };
 
-  const handleSignIn = () => {
+  const handleSignIn = async () => {
     const nextErr = {};
     if (!MAIL_RE.test(email.trim())) {
       nextErr.email = "Enter a valid email, like you@company.com.";
@@ -57,11 +73,35 @@ export default function SignInPage() {
       return;
     }
 
+    setBanner("");
     setSubmitting(true);
-    setTimeout(() => {
+    try {
+      const res = await fetch("/api/v1/team/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          password
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setBanner(data.error || "Invalid email or password.");
+        setSubmitting(false);
+        return;
+      }
+
+      if (typeof window !== "undefined") {
+        window.sessionStorage.setItem(
+          "pibi_team_role",
+          data.user?.role || data.team || "admin"
+        );
+      }
+      router.replace(data.redirectTo || "/admin-panel");
+    } catch {
+      setBanner("Unable to reach server. Please try again.");
       setSubmitting(false);
-      switchView("ok");
-    }, 900);
+    }
   };
 
   const handleSendReset = () => {

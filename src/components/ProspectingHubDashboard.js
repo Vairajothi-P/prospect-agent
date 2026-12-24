@@ -112,7 +112,7 @@ export default function ProspectingHubDashboard({ initialView = "landing", embed
   const navigateToView = (view, replace = false) => {
     setCurrentView(view);
     let path = "/";
-    if (view === "company_onboarding") path = "/company-profile";
+    if (view === "company_onboarding") path = "/admin-panel";
     else if (view === "prospect_hub") path = "/prospect-hub";
     else if (view === "lead_management") path = "/lead-management";
     else if (view === "marketing_stage") path = "/marketing-stage";
@@ -162,7 +162,7 @@ export default function ProspectingHubDashboard({ initialView = "landing", embed
           setCurrentView(initialView);
           const target =
             initialView === "company_onboarding"
-              ? "/company-profile"
+              ? "/admin-panel"
               : initialView === "prospect_hub"
                 ? "/prospect-hub"
                 : initialView === "lead_management"

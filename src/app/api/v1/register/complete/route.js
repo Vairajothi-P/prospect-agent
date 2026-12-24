@@ -1,7 +1,9 @@
+import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db/index";
-import { companyProfiles, registeredAccounts } from "@/db/schema";
+import { adminSessions, adminUsers, companyProfiles, registeredAccounts } from "@/db/schema";
+import { ROLES, SESSION_COOKIE_NAME } from "@/lib/rbac";
 import {
   detectCardBrand,
   ensureRegistrationTables,
@@ -130,11 +132,65 @@ export async function POST(request) {
       console.warn("Company profile sync skipped:", syncErr?.message || syncErr);
     }
 
-    return NextResponse.json({
+    // Ensure registered user exists in admin_users with super_admin role & active session
+    let sessionToken = null;
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    try {
+      const existingUsers = await db
+        .select()
+        .from(adminUsers)
+        .where(eq(adminUsers.email, updated.email))
+        .limit(1);
+
+      let superAdminUser = existingUsers[0];
+      if (!superAdminUser) {
+        const [inserted] = await db
+          .insert(adminUsers)
+          .values({
+            id: `reg_${updated.id}`,
+            email: updated.email,
+            name: updated.fullName || updated.businessName || "Super Admin",
+            passwordHash: updated.passwordHash,
+            role: ROLES.SUPER_ADMIN,
+            team: null,
+            isActive: true
+          })
+          .onConflictDoNothing()
+          .returning();
+        superAdminUser = inserted;
+      }
+
+      if (superAdminUser) {
+        sessionToken = crypto.randomBytes(32).toString("hex");
+        await db.insert(adminSessions).values({
+          token: sessionToken,
+          adminUserId: superAdminUser.id,
+          role: superAdminUser.role,
+          team: null,
+          expiresAt
+        });
+      }
+    } catch (userSyncErr) {
+      console.warn("Super admin account sync skipped:", userSyncErr?.message || userSyncErr);
+    }
+
+    const res = NextResponse.json({
       success: true,
       message: "Account launched successfully.",
+      redirectTo: "/super-admin",
       account: sanitizeAccount(updated)
     });
+
+    if (sessionToken) {
+      res.cookies.set(SESSION_COOKIE_NAME, sessionToken, {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        expires: expiresAt
+      });
+    }
+
+    return res;
   } catch (err) {
     return NextResponse.json(
       { success: false, error: err?.message || "Failed to launch account." },

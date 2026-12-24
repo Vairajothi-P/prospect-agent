@@ -45,6 +45,23 @@ export function hashPassword(password) {
   return crypto.createHash("sha256").update(String(password)).digest("hex");
 }
 
+export function verifyPassword(password, storedHash) {
+  const hashStr = String(storedHash || "");
+  if (!hashStr) return false;
+  if (hashStr.includes(":")) {
+    const [salt, keyHex] = hashStr.split(":");
+    if (!salt || !keyHex) return false;
+    try {
+      const derived = crypto.scryptSync(String(password), salt, 64);
+      const expected = Buffer.from(keyHex, "hex");
+      return derived.length === expected.length && crypto.timingSafeEqual(derived, expected);
+    } catch {
+      return false;
+    }
+  }
+  return hashStr === hashPassword(password);
+}
+
 export function canManageUserRole(actorRole, targetRole) {
   const allowed = CREATABLE_ROLES[actorRole] || [];
   return allowed.includes(targetRole);

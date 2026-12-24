@@ -76,6 +76,7 @@ export default function RegisterWizard() {
   const [showPw, setShowPw] = useState(false);
   const [showApiKey, setShowApiKey] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [resending, setResending] = useState(false);
   const [serverError, setServerError] = useState("");
   const [infoMessage, setInfoMessage] = useState("");
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -140,15 +141,10 @@ export default function RegisterWizard() {
   };
 
   const toggleSource = (id) => {
-    setForm((prev) => {
-      const exists = prev.sources.includes(id);
-      return {
-        ...prev,
-        sources: exists
-          ? prev.sources.filter((s) => s !== id)
-          : [...prev.sources, id]
-      };
-    });
+    setForm((prev) => ({
+      ...prev,
+      sources: [id]
+    }));
     setErrors((prev) => {
       if (!prev.sources) return prev;
       const next = { ...prev };
@@ -246,72 +242,11 @@ export default function RegisterWizard() {
   };
 
   // Restore saved registration progress from backend on page refresh
+  // Always start fresh from Step 1 whenever /register is opened
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const savedId = window.sessionStorage.getItem("pibi_register_account_id");
-    if (!savedId) return;
-
-    let active = true;
-    (async () => {
-      try {
-        const res = await fetch(
-          `/api/v1/register/status?accountId=${encodeURIComponent(savedId)}`,
-          { cache: "no-store" }
-        );
-        const data = await res.json();
-        if (!active || !res.ok || !data.success || !data.account) return;
-        const acc = data.account;
-        if (acc.status === "active") {
-          window.sessionStorage.removeItem("pibi_register_account_id");
-          return;
-        }
-        setAccountId(acc.id);
-        setForm((prev) => ({
-          ...prev,
-          name: acc.name || "",
-          email: acc.email || "",
-          terms: Boolean(acc.terms),
-          biz: acc.biz || "",
-          site: acc.site || "",
-          nosite: Boolean(acc.nosite),
-          industry: acc.industry || "",
-          country: acc.country || "India",
-          teamSize: acc.teamSize || "",
-          sell: acc.sell || "",
-          sources: Array.isArray(acc.sources) ? acc.sources : [],
-          titles: acc.titles || "",
-          targetIndustry: acc.targetIndustry || "",
-          targetSize: acc.targetSize || "Any size",
-          targetLocation: acc.targetLocation || "",
-          category: acc.category || "",
-          city: acc.city || "",
-          onlyWithWebsite: Boolean(acc.onlyWithWebsite),
-          minRating: acc.minRating || "Any",
-          useCase: acc.useCase || "",
-          devEmail: acc.devEmail || "",
-          apiInputMethod: acc.apiInputMethod || "file",
-          apiFileName: acc.apiFileName || "",
-          apiFileSize: Number(acc.apiFileSize || 0),
-          apiFileType: acc.apiFileType || "",
-          apiKey: acc.apiKey || "",
-          emailLang: acc.emailLang || "English",
-          dailyLimit: Number(acc.dailyLimit || 200),
-          monthlyVolume: acc.monthlyVolume || "Under 1,000",
-          cardName: acc.cardName || "",
-          expiry: acc.expiry || "",
-          gst: acc.gst || "",
-          lawfulUse: Boolean(acc.lawfulUse)
-        }));
-        const resumeStep = Math.min(6, Math.max(1, Number(acc.currentStep || 1)));
-        setStep(resumeStep);
-      } catch {
-        // ignore restore error
-      }
-    })();
-
-    return () => {
-      active = false;
-    };
+    if (typeof window !== "undefined") {
+      window.sessionStorage.removeItem("pibi_register_account_id");
+    }
   }, []);
 
   // Countdown timer for resend OTP button
@@ -322,10 +257,10 @@ export default function RegisterWizard() {
   }, [resendCooldown]);
 
   const handleResendOtp = async () => {
-    if (resendCooldown > 0 || submitting) return;
+    if (resendCooldown > 0 || resending || submitting) return;
     setServerError("");
     setInfoMessage("");
-    setSubmitting(true);
+    setResending(true);
     try {
       const res = await fetch("/api/v1/register/send-otp", {
         method: "POST",
@@ -340,11 +275,12 @@ export default function RegisterWizard() {
         setResendCooldown(30);
         setInfoMessage(data.message || "A new 6-digit code has been sent to your email.");
         updateField("otp", ["", "", "", "", "", ""]);
+        if (otpRefs.current[0]) otpRefs.current[0].focus();
       }
     } catch {
       setServerError("Network error while resending code. Please try again.");
     } finally {
-      setSubmitting(false);
+      setResending(false);
     }
   };
 
@@ -476,8 +412,16 @@ export default function RegisterWizard() {
         }
         if (typeof window !== "undefined") {
           window.sessionStorage.removeItem("pibi_register_account_id");
+          window.sessionStorage.setItem(
+            "pibi_prefill_login",
+            JSON.stringify({
+              email: form.email.trim().toLowerCase(),
+              password: form.password
+            })
+          );
         }
-        setStep(7);
+        router.replace("/sign-in");
+        return;
       }
 
       if (typeof window !== "undefined") window.scrollTo(0, 0);
@@ -647,7 +591,7 @@ export default function RegisterWizard() {
       onKeyDown={handleKeyDown}
     >
       {/* Desktop Step Rail */}
-      <aside className="hidden lg:flex flex-col bg-[#F8FAFC] border-r border-slate-200 px-8 py-10">
+      <aside className="hidden lg:flex lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto flex-col bg-[#F8FAFC] border-r border-slate-200 px-8 py-10">
         <Link href="/" className="flex items-center gap-2.5 mb-11 group w-fit">
           <img
             src="/pibi-logo.png"
@@ -954,13 +898,15 @@ export default function RegisterWizard() {
                   Didn&apos;t get it? Check spam, or{" "}
                   <button
                     type="button"
-                    disabled={resendCooldown > 0 || submitting}
+                    disabled={resendCooldown > 0 || resending || submitting}
                     onClick={handleResendOtp}
                     className="font-semibold text-[#097391] hover:underline disabled:text-slate-400 disabled:no-underline cursor-pointer disabled:cursor-not-allowed"
                   >
-                    {resendCooldown > 0
-                      ? `resend in ${resendCooldown}s`
-                      : "resend the code"}
+                    {resending
+                      ? "sending..."
+                      : resendCooldown > 0
+                        ? `resend in ${resendCooldown}s`
+                        : "resend the code"}
                   </button>
                   .
                 </p>
@@ -1148,7 +1094,7 @@ export default function RegisterWizard() {
                   Choose your data sources
                 </h1>
                 <p className="text-[15px] text-slate-500 mb-7">
-                  Pick one or more. You can add or change them later.
+                  Pick one data source. You can change it later.
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2053,7 +1999,7 @@ export default function RegisterWizard() {
                 </p>
                 <button
                   type="button"
-                  onClick={() => router.push("/login")}
+                  onClick={() => router.push("/sign-in")}
                   className="w-full h-[46px] rounded-[10px] bg-gradient-to-r from-[#097391] to-[#0d9488] hover:opacity-95 text-white text-[15px] font-bold shadow-md shadow-[#097391]/20 cursor-pointer transition-all"
                 >
                   Go to dashboard
