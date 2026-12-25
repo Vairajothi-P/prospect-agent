@@ -117,21 +117,45 @@ export async function PATCH(request) {
       const hasSource = (...ids) => ids.some((id) => sources.includes(id));
 
       const titles = String(data.titles || "").trim();
+      const targetSeniorities = Array.isArray(data.targetSeniorities)
+        ? data.targetSeniorities.map((s) => String(s || "").trim()).filter(Boolean)
+        : [];
       const targetIndustry = String(data.targetIndustry || "").trim();
       const targetSize = String(data.targetSize || "Any size").trim();
+      const targetTier = String(data.targetTier || "Any tier").trim();
       const targetLocation = String(data.targetLocation || "").trim();
+      const contactNeeds = Array.isArray(data.contactNeeds)
+        ? data.contactNeeds.map((s) => String(s || "").trim()).filter(Boolean)
+        : ["Verified email"];
+      const startLeadsVolume = String(data.startLeadsVolume || "Up to 500").trim();
       const category = String(data.category || "").trim();
       const city = String(data.city || "").trim();
+      const mapsOnlyOpen = data.mapsOnlyOpen !== undefined ? Boolean(data.mapsOnlyOpen) : true;
+      const mapsSkipChains = Boolean(data.mapsSkipChains);
       const onlyWithWebsite = Boolean(data.onlyWithWebsite);
       const minRating = String(data.minRating || "Any").trim();
+      const mapsMinReviews = String(data.mapsMinReviews || "Any").trim();
+      const mapsContactNeeds = Array.isArray(data.mapsContactNeeds)
+        ? data.mapsContactNeeds.map((s) => String(s || "").trim()).filter(Boolean)
+        : ["Phone number"];
       const useCase = String(data.useCase || "").trim();
       const devEmail = String(data.devEmail || "").trim();
+      const apiDataType = String(data.apiDataType || "").trim();
+      const apiOutputFields = Array.isArray(data.apiOutputFields)
+        ? data.apiOutputFields.map((s) => String(s || "").trim()).filter(Boolean)
+        : ["Verified email"];
+      const apiDestination = String(data.apiDestination || "").trim();
       const apiInputMethod = data.apiInputMethod === "api_key" ? "api_key" : "file";
       const apiFileName = String(data.apiFileName || "").trim();
       const apiFileSize = Number(data.apiFileSize || 0);
       const apiFileType = String(data.apiFileType || "").trim();
       const apiFileData = String(data.apiFileData || "");
+      const apiMatchBy = String(data.apiMatchBy || "Company domain").trim();
+      const apiSkipDuplicates = data.apiSkipDuplicates !== undefined ? Boolean(data.apiSkipDuplicates) : true;
+      const apiEnv = data.apiEnv === "Live" ? "Live" : "Test";
+      const apiWebhookUrl = String(data.apiWebhookUrl || "").trim();
       const apiKey = String(data.apiKey || "").trim();
+      const apiConsent = Boolean(data.apiConsent);
       const emailLang = String(data.emailLang || "English").trim();
       const dailyLimit = Math.min(1000, Math.max(50, Number(data.dailyLimit || 200)));
       const monthlyVolume = String(data.monthlyVolume || "Under 1,000").trim();
@@ -175,19 +199,19 @@ export async function PATCH(request) {
       if (hasSource("api")) {
         if (!useCase) {
           return NextResponse.json(
-            { success: false, field: "useCase", error: "Select what you will build with the API." },
+            { success: false, field: "useCase", error: "Choose what you will build." },
             { status: 400 }
           );
         }
-        if (apiInputMethod === "api_key" && !apiKey) {
+        if (!apiDataType) {
           return NextResponse.json(
-            { success: false, field: "apiKey", error: "Please enter your API key." },
+            { success: false, field: "apiDataType", error: "Pick the type of data you need." },
             { status: 400 }
           );
         }
         if (apiInputMethod === "file" && !apiFileName && !account.apiFileName) {
           return NextResponse.json(
-            { success: false, field: "apiFile", error: "Please upload a CSV or Excel file." },
+            { success: false, field: "apiFile", error: "Upload a file to continue." },
             { status: 400 }
           );
         }
@@ -197,25 +221,57 @@ export async function PATCH(request) {
             { status: 400 }
           );
         }
+        if (
+          apiInputMethod === "api_key" &&
+          apiWebhookUrl &&
+          !/^https:\/\/.+\..+/.test(apiWebhookUrl)
+        ) {
+          return NextResponse.json(
+            { success: false, field: "apiWebhookUrl", error: "Enter a valid https:// URL." },
+            { status: 400 }
+          );
+        }
+        if (!apiConsent) {
+          return NextResponse.json(
+            { success: false, field: "apiConsent", error: "Please tick this to continue." },
+            { status: 400 }
+          );
+        }
       }
 
       patchFields = {
         targetTitles: titles,
+        targetSeniorities,
         targetIndustry,
         targetSize,
+        targetTier,
         targetLocation,
+        contactNeeds,
+        startLeadsVolume,
         mapsCategory: category,
         mapsCity: city,
+        mapsOnlyOpen,
+        mapsSkipChains,
         mapsOnlyWithWebsite: onlyWithWebsite,
         mapsMinRating: minRating,
+        mapsMinReviews,
+        mapsContactNeeds,
         apiUseCase: useCase,
         apiDevEmail: devEmail,
+        apiDataType,
+        apiOutputFields,
+        apiDestination,
         apiInputMethod,
         apiFileName: apiInputMethod === "file" ? (apiFileName || account.apiFileName || "") : "",
         apiFileSize: apiInputMethod === "file" ? (apiFileSize || account.apiFileSize || 0) : 0,
         apiFileType: apiInputMethod === "file" ? (apiFileType || account.apiFileType || "") : "",
         apiFileData: apiInputMethod === "file" ? (apiFileData || account.apiFileData || "") : "",
+        apiMatchBy,
+        apiSkipDuplicates,
+        apiEnv,
+        apiWebhookUrl,
         apiKey: apiInputMethod === "api_key" ? apiKey : "",
+        apiConsent,
         emailLanguage: emailLang,
         dailyEmailLimit: dailyLimit,
         monthlyVolume,

@@ -405,7 +405,7 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
             <div className="flex items-center gap-3">
               <button
                 type="button"
-                onClick={() => router.push("/register")}
+                onClick={() => router.push("/register?fresh=1")}
                 className="rounded-xl border border-[#097391]/30 bg-white hover:bg-teal-50/70 px-5 py-2.5 text-sm font-bold text-[#097391] shadow-2xs transition-all cursor-pointer active:scale-95"
                 title="Sign up"
               >
