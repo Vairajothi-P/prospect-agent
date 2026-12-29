@@ -414,6 +414,7 @@ export default function ProspectingHubDashboard({ initialView = "landing", embed
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedSeniority, setSelectedSeniority] = useState("all");
   const [selectedIndustry, setSelectedIndustry] = useState("all");
+  const [selectedSource, setSelectedSource] = useState("all");
 
   // Scribe AI State
   const [scribeProspect, setScribeProspect] = useState(null);
@@ -624,7 +625,7 @@ export default function ProspectingHubDashboard({ initialView = "landing", embed
     fetchProspects();
     fetchSignals();
     fetchCrmRecords();
-  }, [searchQuery, selectedSeniority, selectedIndustry, companyProfile, activeProductIds, products]);
+  }, [searchQuery, selectedSeniority, selectedIndustry, selectedSource, companyProfile, activeProductIds, products]);
 
   // Ensure view starts at the top (top header visible) whenever switching steps/views
   useEffect(() => {
@@ -659,6 +660,7 @@ export default function ProspectingHubDashboard({ initialView = "landing", embed
         query: searchQuery,
         seniority: selectedSeniority !== "all" ? [selectedSeniority] : [],
         industries: selectedIndustry !== "all" ? [selectedIndustry] : [],
+        source: selectedSource,
         icp_context: {
           companyName: companyProfile.name,
           description: companyProfile.description,
@@ -2759,8 +2761,22 @@ export default function ProspectingHubDashboard({ initialView = "landing", embed
 
                     </div>
 
-                    {/* 2x2 Grid on mobile for Seniorities, Industries, Unlock All Filtered, Move All to CRM */}
+                    {/* Filters & Actions: 2-column grid on mobile, inline on desktop */}
                     <div className="grid grid-cols-2 gap-2.5 w-full lg:w-auto lg:flex lg:items-center lg:gap-2 shrink-0">
+                      <div className="relative">
+                        <select
+                          value={selectedSource}
+                          onChange={(e) => setSelectedSource(e.target.value)}
+                          aria-label="Filter by data source"
+                          className="w-full h-10 appearance-none bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl pl-3 pr-7 text-xs text-slate-700 dark:text-slate-300 font-medium focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 cursor-pointer"
+                        >
+                          <option value="all">All Sources</option>
+                          <option value="b2b">B2B Database</option>
+                          <option value="google_maps">Google Maps</option>
+                        </select>
+                        <ChevronDown className="w-3.5 h-3.5 text-slate-500 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
+                      </div>
+
                       <div className="relative">
                         <select
                           value={selectedSeniority}
@@ -2768,6 +2784,7 @@ export default function ProspectingHubDashboard({ initialView = "landing", embed
                           className="w-full h-10 appearance-none bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl pl-3 pr-7 text-xs text-slate-700 dark:text-slate-300 font-medium focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 cursor-pointer"
                         >
                           <option value="all">All Seniorities</option>
+                          <option value="owner">Business Owner</option>
                           <option value="c_level">C-Level (CIO, CTO)</option>
                           <option value="vp">VP Level</option>
                           <option value="director">Director Level</option>
@@ -2775,7 +2792,7 @@ export default function ProspectingHubDashboard({ initialView = "landing", embed
                         <ChevronDown className="w-3.5 h-3.5 text-slate-500 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
                       </div>
 
-                      <div className="relative">
+                      <div className="relative col-span-2 lg:col-span-1">
                         <select
                           value={selectedIndustry}
                           onChange={(e) => setSelectedIndustry(e.target.value)}

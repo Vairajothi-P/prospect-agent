@@ -473,11 +473,16 @@ export class ProspectService {
       technologies = [],
       has_signals = false,
       is_unlocked = null,
+      source = "all",
       page = 1,
       limit = 100,
       sortBy = "relevance",
       icp_context = null // { companyName, description, productName, category, targetIndustries, targetRoles, targetLocations, targetCustomerTypes }
     } = params;
+
+    const isGoogleMapsLead = (p) =>
+      String(p?.leadSource || "").toLowerCase().includes("google maps") ||
+      String(p?.id || "").startsWith("gmap_");
 
     let filtered = await this.loadAllProspectsFromDb();
 
@@ -534,6 +539,7 @@ export class ProspectService {
         !hasRoles || evaluated.some(item => item.roleMatched);
 
       let matchedItems = evaluated.filter(item => {
+        if (isGoogleMapsLead(item.prospect)) return true;
         if (hasIndustries && !item.industryMatched) return false;
         if (hasLocations && !item.locationMatched) return false;
         if (hasCustomerTypes && !item.customerTypeMatched) return false;
@@ -629,6 +635,13 @@ export class ProspectService {
     // Filter by Signals presence
     if (has_signals) {
       filtered = filtered.filter(p => p.signals && p.signals.length > 0);
+    }
+
+    // Filter by Data Source (all | b2b | google_maps)
+    if (source === "google_maps") {
+      filtered = filtered.filter(p => isGoogleMapsLead(p));
+    } else if (source === "b2b") {
+      filtered = filtered.filter(p => !isGoogleMapsLead(p));
     }
 
     // Filter by Unlock status
