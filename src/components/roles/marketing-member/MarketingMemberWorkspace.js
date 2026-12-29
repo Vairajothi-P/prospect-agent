@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { LogOut, TrendingUp, User } from "lucide-react";
 import MarketingStageBoard from "@/components/MarketingStageBoard";
+import MeetingChatbotWidget from "@/components/MeetingChatbotWidget";
 
 export default function MarketingMemberWorkspace() {
   const router = useRouter();
@@ -130,6 +131,7 @@ export default function MarketingMemberWorkspace() {
       <main className="flex-1">
         <MarketingStageBoard boardType="marketing" readOnly={false} />
       </main>
+      <MeetingChatbotWidget sessionUser={sessionUser} />
     </div>
   );
 }

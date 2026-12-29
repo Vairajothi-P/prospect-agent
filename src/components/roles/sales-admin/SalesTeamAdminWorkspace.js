@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import MarketingStageBoard from "@/components/MarketingStageBoard";
 import TeamAdminControls from "@/components/rbac/TeamAdminControls";
+import MeetingChatbotWidget from "@/components/MeetingChatbotWidget";
 
 const SALES_STAGES = [
   { key: "sales_new_leads", label: "New Leads" },
@@ -251,6 +252,7 @@ export default function SalesTeamAdminWorkspace() {
           <TeamAdminControls team="sales" mode={activeTab} />
         )}
       </main>
+      <MeetingChatbotWidget sessionUser={sessionUser} />
     </div>
   );
 }
