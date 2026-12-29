@@ -12,8 +12,10 @@ import {
   LogOut,
   Mail,
   Megaphone,
+  Menu,
   Settings,
-  Users
+  Users,
+  X
 } from "lucide-react";
 import { mapApiItemsToLeads } from "./super-admin-panel/constants";
 import AdminLogin from "./super-admin-panel/AdminLogin";
@@ -34,6 +36,7 @@ export default function SuperAdminPanelView() {
   const [authReady, setAuthReady] = useState(false);
 
   const [activeNav, setActiveNav] = useState("analytics");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [allLeadsTab, setAllLeadsTab] = useState("unassigned");
   const [leads, setLeads] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
@@ -528,9 +531,110 @@ export default function SuperAdminPanelView() {
   );
 
   return (
-    <div className="h-screen overflow-hidden flex bg-[#F8FAFC] text-slate-900 font-sans">
-      {/* Left Sidebar (No logo, theme-aligned) */}
-      <aside className="w-60 shrink-0 bg-white border-r border-slate-200/80 flex flex-col justify-between h-full overflow-y-auto">
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col lg:flex-row bg-[#F8FAFC] text-slate-900 font-sans">
+      {/* Mobile Top Header */}
+      <header className="lg:hidden sticky top-0 z-40 bg-white border-b border-slate-200/80 px-4 py-3 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            aria-label="Toggle navigation menu"
+            className="p-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
+          >
+            {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+          </button>
+          <div className="min-w-0">
+            <h1 className="text-sm font-bold tracking-tight text-[#097391] truncate">
+              Super Admin Panel
+            </h1>
+            <p className="text-[11px] text-slate-500 truncate">
+              {navItems.find((n) => n.id === activeNav)?.label}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={handleLogout}
+          title="Sign out"
+          className="p-2 rounded-xl border border-slate-200 text-slate-500 hover:text-red-600 hover:bg-red-50 cursor-pointer shrink-0"
+        >
+          <LogOut className="w-4 h-4" />
+        </button>
+      </header>
+
+      {/* Mobile Navigation Drawer */}
+      {mobileMenuOpen && (
+        <div className="lg:hidden fixed inset-0 z-50 flex">
+          <div
+            className="fixed inset-0 bg-slate-900/40"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="relative z-10 w-64 max-w-[82vw] bg-white h-full flex flex-col justify-between overflow-y-auto shadow-xl">
+            <div>
+              <div className="px-5 pt-5 pb-4 flex items-center justify-between border-b border-slate-100">
+                <h1 className="text-base font-bold tracking-tight text-[#097391]">
+                  Super Admin Panel
+                </h1>
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <nav className="p-3 space-y-1">
+                {navItems.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = activeNav === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveNav(item.id);
+                        setMobileMenuOpen(false);
+                        if (item.id === "analytics" || item.id === "all_leads") {
+                          fetchLiveLeads();
+                        }
+                      }}
+                      className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${isActive
+                        ? "bg-gradient-to-r from-[#097391] to-[#0d9488] text-white shadow-xs font-semibold"
+                        : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900"
+                        }`}
+                    >
+                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-white" : "text-slate-400"}`} />
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+            <div className="p-4 border-t border-slate-200/80 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#097391] to-[#0d9488] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                  {adminInitial}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-slate-900 truncate">{savedProfileName}</p>
+                  <p className="text-[11px] text-slate-400 truncate">Administrator</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                title="Sign out"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer shrink-0"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Desktop Left Sidebar */}
+      <aside className="hidden lg:flex w-60 shrink-0 bg-white border-r border-slate-200/80 flex-col justify-between h-full overflow-y-auto">
         <div>
           <div className="px-5 pt-6 pb-5">
             <h1 className="text-lg font-bold tracking-tight text-[#097391]">
@@ -595,7 +699,7 @@ export default function SuperAdminPanelView() {
       </aside>
 
       {/* Main Content Area */}
-      <main className={`flex-1 min-w-0 h-full ${activeNav === "prospect_hub" ? "overflow-hidden" : "overflow-y-auto p-6 lg:p-8"}`}>
+      <main className={`flex-1 min-w-0 lg:h-full ${activeNav === "prospect_hub" ? "overflow-x-hidden lg:overflow-hidden" : "overflow-y-auto p-4 sm:p-6 lg:p-8"}`}>
         {activeNav === "analytics" && (
           <AnalyticsSection counts={counts} analyticsData={analyticsData} />
         )}

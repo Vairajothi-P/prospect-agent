@@ -362,21 +362,21 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
       {/* 1. Floating Pill Header (Matching https://landing-page-crm-eosin.vercel.app/) */}
       <header className="sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 md:px-6">
-          <div className="mt-4 flex items-center justify-between rounded-2xl border border-slate-200/60 bg-white/80 backdrop-blur-xl px-5 py-3.5 shadow-lg shadow-slate-200/40">
+          <div className="mt-4 flex items-center justify-between gap-2 rounded-2xl border border-slate-200/60 bg-white/80 backdrop-blur-xl px-3.5 sm:px-5 py-3 sm:py-3.5 shadow-lg shadow-slate-200/40">
             {/* Left: Brand Logo & Title */}
-            <div className="w-full md:w-auto flex items-center justify-between">
+            <div className="w-auto flex items-center shrink-0">
               <div
                 onClick={onLaunchProspectAI}
-                className="flex items-center gap-3 cursor-pointer group select-none"
+                className="flex items-center gap-2 sm:gap-3 cursor-pointer group select-none"
               >
-                <div className="w-10 h-10 rounded-xl overflow-hidden shadow-xs border border-slate-100 flex items-center justify-center bg-white shrink-0">
+                <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl overflow-hidden shadow-xs border border-slate-100 flex items-center justify-center bg-white shrink-0">
                   <img
                     src="/pibi-logo.webp"
                     alt="Logo"
                     className="w-full h-full object-contain p-1 transition-transform group-hover:scale-105"
                   />
                 </div>
-                <span className="text-xl font-bold tracking-tight bg-gradient-to-r from-[#2563eb] to-[#059669] bg-clip-text text-transparent">
+                <span className="text-lg sm:text-xl font-bold tracking-tight bg-gradient-to-r from-[#2563eb] to-[#059669] bg-clip-text text-transparent whitespace-nowrap">
                   Prospect AI
                 </span>
               </div>
@@ -402,11 +402,11 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
             </nav>
 
             {/* Right: Actions */}
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
               <button
                 type="button"
                 onClick={() => router.push("/register?fresh=1")}
-                className="rounded-xl border border-[#097391]/30 bg-white hover:bg-teal-50/70 px-5 py-2.5 text-sm font-bold text-[#097391] shadow-2xs transition-all cursor-pointer active:scale-95"
+                className="rounded-xl border border-[#097391]/30 bg-white hover:bg-teal-50/70 px-3 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-bold text-[#097391] shadow-2xs transition-all cursor-pointer active:scale-95 whitespace-nowrap"
                 title="Sign up"
               >
                 Sign up
@@ -414,11 +414,11 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
               <button
                 type="button"
                 onClick={() => router.push("/sign-in")}
-                className="rounded-xl bg-[#097391] hover:bg-[#075f78] px-6 py-2.5 text-sm font-bold text-white shadow-lg shadow-[#097391]/25 hover:scale-105 transition-all cursor-pointer flex items-center gap-2 group active:scale-95"
+                className="rounded-xl bg-[#097391] hover:bg-[#075f78] px-3.5 py-2 sm:px-6 sm:py-2.5 text-xs sm:text-sm font-bold text-white shadow-lg shadow-[#097391]/25 hover:scale-105 transition-all cursor-pointer flex items-center gap-1.5 sm:gap-2 group active:scale-95 whitespace-nowrap"
                 title="Sign in"
               >
                 <span>Sign in</span>
-                <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+                <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 transition-transform group-hover:translate-x-0.5" />
               </button>
             </div>
           </div>
@@ -539,7 +539,7 @@ export default function LandingPage({ onLaunchProspectAI, onExploreHub, isDarkMo
                         }
                       }}
                       placeholder="Paste your website, e.g., pibitech.com"
-                      className="flex-1 bg-transparent px-3.5 py-2 text-sm text-[#0f172a] placeholder:text-slate-400 focus:outline-none"
+                      className="min-w-0 flex-1 bg-transparent px-3 sm:px-3.5 py-2 text-sm text-[#0f172a] placeholder:text-slate-400 focus:outline-none"
                     />
                     <button
                       type="submit"

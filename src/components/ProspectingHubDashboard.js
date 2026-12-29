@@ -1174,12 +1174,12 @@ export default function ProspectingHubDashboard({ initialView = "landing", embed
   }
 
   return (
-    <div className={`${embedded && currentView === "prospect_hub" ? "h-full overflow-hidden" : "min-h-screen"} flex flex-col font-sans transition-colors duration-200 ${isDarkMode ? "bg-[#0B0F19] text-slate-100" : "bg-[#F8FAFC] text-slate-900"
+    <div className={`${embedded && currentView === "prospect_hub" ? "min-h-screen lg:h-full lg:overflow-hidden" : "min-h-screen"} flex flex-col font-sans transition-colors duration-200 ${isDarkMode ? "bg-[#0B0F19] text-slate-100" : "bg-[#F8FAFC] text-slate-900"
       }`}>
       {!embedded && (
         <div className="sticky top-0 z-40">
           {/* 1. Global PiBi Prospect AI Top Navigation Bar */}
-          <header className={`border-b relative z-50 px-6 py-4 shadow-2xs transition-colors duration-200 ${isDarkMode ? "bg-[#0D1117] border-slate-800" : "bg-white border-slate-200"
+          <header className={`border-b relative z-50 px-4 sm:px-6 py-3 sm:py-4 shadow-2xs transition-colors duration-200 ${isDarkMode ? "bg-[#0D1117] border-slate-800" : "bg-white border-slate-200"
             }`}>
             <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
               {/* Left: Brand Logo & Growth AI */}

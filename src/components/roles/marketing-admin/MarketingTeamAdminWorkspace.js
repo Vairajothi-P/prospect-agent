@@ -103,24 +103,24 @@ export default function MarketingTeamAdminWorkspace() {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-slate-900 flex flex-col font-sans">
-      <header className="sticky top-0 z-40 bg-white border-b border-slate-200 px-6 h-[72px] flex items-center shadow-2xs">
-        <div className="w-full flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-40 bg-white border-b border-slate-200 px-4 sm:px-6 py-3 md:py-0 md:h-[72px] flex items-center shadow-2xs">
+        <div className="w-full flex flex-wrap md:flex-nowrap items-center justify-between gap-3 md:gap-4">
           <Link href="/" className="flex items-center gap-2.5 group shrink-0">
             <img
               src="/pibi-logo.png"
               alt="PiBi Prospect AI"
-              className="h-9 w-auto object-contain"
+              className="h-8 sm:h-9 w-auto object-contain"
             />
-            <span className="text-xl font-bold tracking-tight bg-gradient-to-r from-[#2563eb] to-[#059669] bg-clip-text text-transparent">
+            <span className="text-lg sm:text-xl font-bold tracking-tight bg-gradient-to-r from-[#2563eb] to-[#059669] bg-clip-text text-transparent">
               Prospect AI
             </span>
           </Link>
 
-          <div className="flex items-center gap-2">
+          <div className="order-last md:order-none w-full md:w-auto flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5 md:pb-0">
             <button
               type="button"
               onClick={() => setActiveTab("board")}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl text-xs whitespace-nowrap transition-all cursor-pointer shrink-0 ${
                 activeTab === "board"
                   ? "bg-gradient-to-r from-[#097391] to-[#0d9488] text-white shadow-xs font-semibold"
                   : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 font-medium"
@@ -131,7 +131,7 @@ export default function MarketingTeamAdminWorkspace() {
             <button
               type="button"
               onClick={() => setActiveTab("distribution")}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl text-xs whitespace-nowrap transition-all cursor-pointer shrink-0 ${
                 activeTab === "distribution"
                   ? "bg-gradient-to-r from-[#097391] to-[#0d9488] text-white shadow-xs font-semibold"
                   : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 font-medium"
@@ -142,7 +142,7 @@ export default function MarketingTeamAdminWorkspace() {
             <button
               type="button"
               onClick={() => setActiveTab("members")}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl text-xs whitespace-nowrap transition-all cursor-pointer shrink-0 ${
                 activeTab === "members"
                   ? "bg-gradient-to-r from-[#097391] to-[#0d9488] text-white shadow-xs font-semibold"
                   : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 font-medium"

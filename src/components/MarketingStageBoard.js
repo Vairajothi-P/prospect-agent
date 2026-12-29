@@ -1476,7 +1476,7 @@ export default function MarketingStageBoard({
 
               {/* Middle Split: Single column on New Leads | Two-column with Stage History on Callback, Interest & Pricing */}
               <div
-                className={`flex-1 grid min-h-0 overflow-hidden ${isNewLeadsStage
+                className={`flex-1 grid min-h-0 overflow-y-auto md:overflow-hidden ${isNewLeadsStage
                   ? "grid-cols-1"
                   : "grid-cols-1 md:grid-cols-[310px_1fr] md:grid-rows-[minmax(0,1fr)]"
                   }`}

@@ -691,7 +691,7 @@ export default function ProductAdminConsole() {
         <div className="pointer-events-none absolute -bottom-24 -left-24 w-96 h-96 rounded-full bg-[#0d9488]/10 blur-3xl" />
 
         {/* Top Bar */}
-        <header className="relative z-10 w-full max-w-7xl mx-auto px-6 sm:px-10 pt-7 pb-2 flex items-center justify-between">
+        <header className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-10 pt-5 sm:pt-7 pb-2 flex items-center justify-between gap-2">
           <Link href="/" className="flex items-center gap-3">
             <img
               src="/pibi-logo.png"
@@ -713,7 +713,7 @@ export default function ProductAdminConsole() {
         </header>
 
         {/* Main 2-column centered layout */}
-        <main className="relative z-10 flex-1 w-full max-w-7xl mx-auto px-6 sm:px-10 py-8 flex items-center">
+        <main className="relative z-10 flex-1 w-full max-w-7xl mx-auto px-4 sm:px-10 py-6 sm:py-8 flex items-center">
           <div className="w-full grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-16 items-center">
             {/* Left Value Prop Column */}
             <section className="space-y-7">
@@ -1059,7 +1059,7 @@ export default function ProductAdminConsole() {
 
       {/* Main Content */}
       <div className="flex-1 min-w-0">
-        <main className="w-full px-6 lg:px-8 py-8 space-y-6">
+        <main className="w-full px-4 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6">
           <div>
             <h2 className="text-2xl font-bold text-slate-900">
               {PAGE_TITLES[activeNav]}
