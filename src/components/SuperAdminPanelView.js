@@ -617,7 +617,7 @@ export default function SuperAdminPanelView() {
                 </div>
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-slate-900 truncate">{savedProfileName}</p>
-                  <p className="text-[11px] text-slate-400 truncate">Administrator</p>
+                  <p className="text-[11px] text-slate-400 truncate">Super Admin</p>
                 </div>
               </div>
               <button
@@ -638,7 +638,7 @@ export default function SuperAdminPanelView() {
         <div>
           <div className="px-5 pt-6 pb-5">
             <h1 className="text-lg font-bold tracking-tight text-[#097391]">
-              Admin Panel
+              Super Admin Panel
             </h1>
           </div>
 
@@ -684,7 +684,7 @@ export default function SuperAdminPanelView() {
               <p className="text-xs font-bold text-slate-900 truncate">
                 {savedProfileName}
               </p>
-              <p className="text-[11px] text-slate-400 truncate">Administrator</p>
+              <p className="text-[11px] text-slate-400 truncate">Super Admin</p>
             </div>
           </div>
           <button

@@ -154,24 +154,24 @@ export default function TeamAdminsSection() {
       )}
 
       {/* Search, Filters & Invite Admin Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 p-3.5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[260px]">
-          <div className="relative flex-1 min-w-[220px]">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by name or email..."
-              className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#097391] focus:bg-white transition-all"
-            />
-          </div>
+      <div className="bg-white rounded-2xl border border-slate-200/90 p-3.5 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+        <div className="relative w-full md:flex-1 md:min-w-[220px]">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search by name or email..."
+            className="w-full h-9 bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#097391] focus:bg-white transition-all"
+          />
+        </div>
 
-          <div className="relative">
+        <div className="grid grid-cols-3 gap-2 md:flex md:items-center md:gap-2.5 shrink-0">
+          <div className="relative min-w-0">
             <select
               value={roleFilter}
               onChange={(e) => setRoleFilter(e.target.value)}
-              className="h-9 appearance-none bg-slate-50 border border-slate-200 rounded-xl pl-3 pr-7 text-xs text-slate-700 font-medium focus:outline-none focus:border-[#097391] cursor-pointer"
+              className="w-full h-9 appearance-none bg-slate-50 border border-slate-200 rounded-xl pl-2.5 pr-6 text-[11px] sm:text-xs text-slate-700 font-medium focus:outline-none focus:border-[#097391] cursor-pointer truncate"
             >
               <option value="all">All Roles</option>
               <option value="marketing_admin">Marketing Admin</option>
@@ -180,11 +180,11 @@ export default function TeamAdminsSection() {
             <ChevronDown className="w-3.5 h-3.5 text-slate-500 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
           </div>
 
-          <div className="relative">
+          <div className="relative min-w-0">
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-9 appearance-none bg-slate-50 border border-slate-200 rounded-xl pl-3 pr-7 text-xs text-slate-700 font-medium focus:outline-none focus:border-[#097391] cursor-pointer"
+              className="w-full h-9 appearance-none bg-slate-50 border border-slate-200 rounded-xl pl-2.5 pr-6 text-[11px] sm:text-xs text-slate-700 font-medium focus:outline-none focus:border-[#097391] cursor-pointer truncate"
             >
               <option value="all">All Status</option>
               <option value="active">Active</option>
@@ -192,16 +192,16 @@ export default function TeamAdminsSection() {
             </select>
             <ChevronDown className="w-3.5 h-3.5 text-slate-500 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
           </div>
-        </div>
 
-        <button
-          type="button"
-          onClick={() => setShowInviteModal(true)}
-          className="h-9 inline-flex items-center gap-1.5 px-4 rounded-xl bg-gradient-to-r from-[#097391] to-[#0d9488] hover:opacity-95 text-white text-xs font-bold shadow-xs cursor-pointer shrink-0"
-        >
-          <UserPlus className="w-3.5 h-3.5" />
-          <span>Invite Admin</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => setShowInviteModal(true)}
+            className="h-9 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-4 rounded-xl bg-gradient-to-r from-[#097391] to-[#0d9488] hover:opacity-95 text-white text-[11px] sm:text-xs font-bold shadow-xs cursor-pointer shrink-0 whitespace-nowrap"
+          >
+            <UserPlus className="w-3.5 h-3.5 shrink-0" />
+            <span>Invite Admin</span>
+          </button>
+        </div>
       </div>
 
       {/* Team Admins Table */}

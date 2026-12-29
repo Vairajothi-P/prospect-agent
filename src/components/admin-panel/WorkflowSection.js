@@ -149,7 +149,7 @@ export default function WorkflowSection({ counts = {}, onNavigate }) {
                     <button
                       type="button"
                       onClick={() => onNavigate?.(step.navId)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#097391] hover:text-[#097391] text-slate-700 text-xs font-semibold cursor-pointer transition-colors shrink-0"
+                      className="self-start sm:self-center inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#097391] hover:text-[#097391] text-slate-700 text-xs font-semibold cursor-pointer transition-colors shrink-0"
                     >
                       <span>Open</span>
                       <ArrowRight className="w-3.5 h-3.5" />

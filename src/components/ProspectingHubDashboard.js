@@ -2614,9 +2614,9 @@ export default function ProspectingHubDashboard({ initialView = "landing", embed
               {/* Filter & Search Bar + Target Products + Move All to CRM */}
               {activeTab === "prospects" && (
                 <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-xs relative">
-                  <div className="flex flex-wrap items-center justify-between gap-2.5">
-                    <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[280px]">
-                      <div className="relative flex-1 min-w-[200px]">
+                  <div className="flex flex-col lg:flex-row lg:flex-wrap lg:items-center justify-between gap-2.5">
+                    <div className="flex flex-col lg:flex-row lg:flex-wrap lg:items-center gap-2.5 flex-1 min-w-0">
+                      <div className="relative w-full lg:flex-1 lg:min-w-[200px]">
                         <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                         <input
                           type="text"
@@ -2627,24 +2627,26 @@ export default function ProspectingHubDashboard({ initialView = "landing", embed
                         />
                       </div>
 
-                      {/* Target Products Dropdown (right of Search bar) */}
-                      <div className="relative flex items-center gap-2 shrink-0">
+                      {/* Target Products Dropdown (full width on mobile, inline on desktop) */}
+                      <div className="relative w-full lg:w-auto flex items-center justify-between lg:justify-start gap-2 shrink-0">
                         <span className="text-xs text-slate-500 dark:text-slate-400 font-bold whitespace-nowrap">
                           Target Products:
                         </span>
                         <button
                           type="button"
                           onClick={() => setShowProductDropdown(!showProductDropdown)}
-                          className="h-10 inline-flex items-center gap-1.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 text-xs font-bold text-slate-800 dark:text-slate-100 transition-all cursor-pointer active:scale-98"
+                          className="h-10 flex-1 lg:flex-initial inline-flex items-center justify-between lg:justify-start gap-1.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/80 dark:hover:bg-slate-700/80 text-xs font-bold text-slate-800 dark:text-slate-100 transition-all cursor-pointer active:scale-98"
                           title="Click to select products for ICP matching"
                         >
-                          <Layers className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
-                          <span className="font-bold text-teal-700 dark:text-teal-300">
-                            {activeProductIds.length === products.length
-                              ? `All Products (${products.length})`
-                              : `${activeProductIds.length} of ${products.length} Active`}
+                          <span className="inline-flex items-center gap-1.5 truncate">
+                            <Layers className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                            <span className="font-bold text-teal-700 dark:text-teal-300 truncate">
+                              {activeProductIds.length === products.length
+                                ? `All Products (${products.length})`
+                                : `${activeProductIds.length} of ${products.length} Active`}
+                            </span>
                           </span>
-                          <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${showProductDropdown ? "rotate-180" : ""}`} />
+                          <ChevronDown className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${showProductDropdown ? "rotate-180" : ""}`} />
                         </button>
 
                         {showProductDropdown && (
@@ -2653,7 +2655,7 @@ export default function ProspectingHubDashboard({ initialView = "landing", embed
                               className="fixed inset-0 z-40"
                               onClick={() => setShowProductDropdown(false)}
                             />
-                            <div className="absolute left-0 top-full mt-2 z-50 w-80 sm:w-96 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col gap-3 animate-in fade-in zoom-in-95 duration-150">
+                            <div className="absolute right-0 lg:left-0 lg:right-auto top-full mt-2 z-50 w-full min-w-[260px] max-w-[calc(100vw-3rem)] sm:w-96 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col gap-3 animate-in fade-in zoom-in-95 duration-150">
                               <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
                                 <div>
                                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-white flex items-center gap-1.5">
@@ -2755,11 +2757,15 @@ export default function ProspectingHubDashboard({ initialView = "landing", embed
                         )}
                       </div>
 
+                    </div>
+
+                    {/* 2x2 Grid on mobile for Seniorities, Industries, Unlock All Filtered, Move All to CRM */}
+                    <div className="grid grid-cols-2 gap-2.5 w-full lg:w-auto lg:flex lg:items-center lg:gap-2 shrink-0">
                       <div className="relative">
                         <select
                           value={selectedSeniority}
                           onChange={(e) => setSelectedSeniority(e.target.value)}
-                          className="h-10 appearance-none bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl pl-3 pr-7 text-xs text-slate-700 dark:text-slate-300 font-medium focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 cursor-pointer"
+                          className="w-full h-10 appearance-none bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl pl-3 pr-7 text-xs text-slate-700 dark:text-slate-300 font-medium focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 cursor-pointer"
                         >
                           <option value="all">All Seniorities</option>
                           <option value="c_level">C-Level (CIO, CTO)</option>
@@ -2773,7 +2779,7 @@ export default function ProspectingHubDashboard({ initialView = "landing", embed
                         <select
                           value={selectedIndustry}
                           onChange={(e) => setSelectedIndustry(e.target.value)}
-                          className="h-10 appearance-none bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl pl-3 pr-7 text-xs text-slate-700 dark:text-slate-300 font-medium focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 cursor-pointer"
+                          className="w-full h-10 appearance-none bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl pl-3 pr-7 text-xs text-slate-700 dark:text-slate-300 font-medium focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 cursor-pointer"
                         >
                           <option value="all">All Industries</option>
                           <option value="Software & SaaS">Software &amp; SaaS</option>
@@ -2784,24 +2790,22 @@ export default function ProspectingHubDashboard({ initialView = "landing", embed
                         </select>
                         <ChevronDown className="w-3.5 h-3.5 text-slate-500 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
                       </div>
-                    </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
                       <button
                         onClick={handleBatchUnlock}
                         disabled={loading}
-                        className="h-10 flex items-center gap-1.5 text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white px-4 rounded-xl transition-all shadow-xs disabled:opacity-50 cursor-pointer active:scale-98 whitespace-nowrap"
+                        className="w-full lg:w-auto h-10 flex items-center justify-center gap-1.5 text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white px-3 sm:px-4 rounded-xl transition-all shadow-xs disabled:opacity-50 cursor-pointer active:scale-98 whitespace-nowrap"
                       >
-                        <Unlock className="w-3.5 h-3.5" />
+                        <Unlock className="w-3.5 h-3.5 shrink-0" />
                         <span>Unlock All Filtered</span>
                       </button>
                       <button
                         type="button"
                         onClick={handleBatchPushToCrm}
                         disabled={loading}
-                        className="h-10 flex items-center gap-1.5 text-xs font-bold bg-slate-900 hover:bg-slate-800 dark:bg-[#097391] dark:hover:bg-[#075a72] text-white px-4 rounded-xl transition-all shadow-xs disabled:opacity-50 cursor-pointer active:scale-98 whitespace-nowrap"
+                        className="w-full lg:w-auto h-10 flex items-center justify-center gap-1.5 text-xs font-bold bg-slate-900 hover:bg-slate-800 dark:bg-[#097391] dark:hover:bg-[#075a72] text-white px-3 sm:px-4 rounded-xl transition-all shadow-xs disabled:opacity-50 cursor-pointer active:scale-98 whitespace-nowrap"
                       >
-                        <Send className="w-3.5 h-3.5" />
+                        <Send className="w-3.5 h-3.5 shrink-0" />
                         <span>Move All to CRM</span>
                       </button>
                     </div>
